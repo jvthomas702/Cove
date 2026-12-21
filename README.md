@@ -121,6 +121,10 @@ CI runs these XCUITest flows and publishes the result bundle with failure screen
 - Now Playing covers Music and Spotify, not audio in browser tabs.
 - The browser extension doesn't support Safari.
 
+## Contributing
+
+Bug reports, fixes, documentation and integration improvements are welcome. See the [contributor guide](CONTRIBUTING.md) for the development setup, test commands and privacy guidance.
+
 ## License
 
 MIT © 2026 Jason Thomas
