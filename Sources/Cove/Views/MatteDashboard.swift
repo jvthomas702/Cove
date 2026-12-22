@@ -42,19 +42,19 @@ private struct MatteTile: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
         content.padding(12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Theme.surface)
-            // Lifts a shade under the pointer, still black.
+            // Lifts a shade under the pointer, still black. In front of the opaque surface, or it wouldn't show.
             .background(Color.white.opacity(hovering ? 0.03 : 0))
+            .background(Theme.surface)
             .clipShape(shape)
             .overlay {
                 if Theme.isTerminal {
                     shape.strokeBorder(Theme.hairline, lineWidth: 0.5)
                 } else {
-                // Lit from above: the rim is brightest along the top edge and fades down the sides.
-                shape.strokeBorder(
-                    LinearGradient(colors: [Color.white.opacity(hovering ? 0.16 : 0.1), Color.white.opacity(0.03)],
-                                   startPoint: .top, endPoint: .bottom),
-                    lineWidth: 0.75)
+                    // Lit from above: the rim is brightest along the top edge and fades down the sides.
+                    shape.strokeBorder(
+                        LinearGradient(colors: [Color.white.opacity(hovering ? 0.16 : 0.1), Color.white.opacity(0.03)],
+                                       startPoint: .top, endPoint: .bottom),
+                        lineWidth: 0.75)
                 }
             }
             .onHover { hovering = $0 }

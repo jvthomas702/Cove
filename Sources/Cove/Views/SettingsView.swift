@@ -1111,7 +1111,7 @@ struct HoverDelayChoice: Hashable {
     let title: String
 
     static let all: [HoverDelayChoice] = [
-        .init(seconds: 0.4, title: "A moment"), .init(seconds: 0.7, title: "Under a second"),
+        .init(seconds: 0.4, title: "0.4 seconds"), .init(seconds: 0.7, title: "0.7 seconds"),
         .init(seconds: 1.0, title: "1 second"), .init(seconds: 1.5, title: "1.5 seconds"),
         .init(seconds: 2.0, title: "2 seconds"),
     ]

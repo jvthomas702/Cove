@@ -260,7 +260,7 @@ final class NotchWindowController {
         panel.setFrame(rect, display: true)
     }
 
-    /// Grow immediately; shrink only after the spring animation has settled (`Theme.morph`, about half a second).
+    /// Grow immediately; shrink only after the spring animation has settled (`Theme.close`, under half a second).
     private func resize(to island: CGSize) {
         shrinkWork?.cancel()
         let target = windowSize(for: island)
