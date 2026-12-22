@@ -149,8 +149,8 @@ struct IslandShell: View {
         .onChange(of: p) { _, next in
             if next == .expanded || next == .approval { Haptics.tap() }
         }
-        .animation(Theme.morph, value: p)
-        .animation(Theme.morph, value: size)
+        .animation(isOpen ? Theme.open : Theme.close, value: p)
+        .animation(isOpen ? Theme.open : (model.hoverPeek ? Theme.peek : Theme.close), value: size)
         .environment(\.islandNamespace, namespace)
     }
 

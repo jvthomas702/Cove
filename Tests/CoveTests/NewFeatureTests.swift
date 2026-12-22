@@ -72,6 +72,41 @@ import XCTest
         model.togglePinnedOpen(); model.setExpanded(false)
         XCTAssertFalse(model.isPinnedOpen); XCTAssertFalse(model.expanded)
     }
+    func testHoverWaitsAboutASecondBeforeOpening() async throws {
+        var config = CoveConfig(); config.calendar = false; config.sounds = false
+        XCTAssertEqual(config.hoverDelay, 1.0)
+        let model = IslandModel(config: config)
+        let closed = model.currentSize
+        model.setHovering(true)
+        // Resting on it swells the pill a little (unless Reduce Motion is on), but doesn't open it yet.
+        if !Theme.reduceMotion {
+            XCTAssertTrue(model.hoverPeek)
+            XCTAssertEqual(model.currentSize.width, closed.width + IslandModel.peekGrowth.width)
+        }
+        try await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertFalse(model.expanded)
+        try await Task.sleep(nanoseconds: 800_000_000)
+        XCTAssertTrue(model.expanded)
+        XCTAssertFalse(model.hoverPeek)
+    }
+    func testPassingOverTheNotchDoesNotOpenIt() async throws {
+        var config = CoveConfig(); config.calendar = false; config.sounds = false
+        let model = IslandModel(config: config)
+        let closed = model.currentSize
+        model.setHovering(true)
+        try await Task.sleep(nanoseconds: 300_000_000)
+        model.setHovering(false)
+        XCTAssertFalse(model.hoverPeek)
+        XCTAssertEqual(model.currentSize, closed)
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        XCTAssertFalse(model.expanded)
+    }
+    func testOldDefaultHoverDelayMovesToOneSecond() throws {
+        let old = try JSONDecoder().decode(CoveConfig.self, from: Data(#"{"hoverDelay":0.25}"#.utf8))
+        XCTAssertEqual(old.hoverDelay, 1.0)
+        let picked = try JSONDecoder().decode(CoveConfig.self, from: Data(#"{"hoverDelay":1.5}"#.utf8))
+        XCTAssertEqual(picked.hoverDelay, 1.5)
+    }
     func testClickNavigationStaysOpenUntilExplicitClose() async throws {
         var config = CoveConfig(); config.calendar = false; config.sounds = false
         let model = IslandModel(config: config)

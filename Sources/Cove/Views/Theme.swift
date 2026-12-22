@@ -68,6 +68,21 @@ enum Theme {
         reduceMotion ? .easeInOut(duration: 0.18) : .spring(duration: 0.5, bounce: 0.2)
     }
 
+    /// Opening: the shell blooms out of the notch with a soft overshoot, like the iPhone island.
+    static var open: Animation {
+        reduceMotion ? .easeInOut(duration: 0.18) : .spring(duration: 0.55, bounce: 0.24)
+    }
+
+    /// Closing: quicker and almost without bounce, so it tucks back into the notch instead of wobbling.
+    static var close: Animation {
+        reduceMotion ? .easeInOut(duration: 0.16) : .spring(duration: 0.4, bounce: 0.04)
+    }
+
+    /// The closed pill swelling while the pointer rests on it, before it opens.
+    static var peek: Animation {
+        reduceMotion ? .easeInOut(duration: 0.12) : .spring(duration: 0.35, bounce: 0.35)
+    }
+
     /// Small state changes inside the island (a pill sliding, a row highlighting).
     static var snappy: Animation {
         reduceMotion ? .easeInOut(duration: 0.15) : .spring(duration: 0.3, bounce: 0.12)
@@ -110,11 +125,14 @@ private struct Materialize: ViewModifier {
     var scale: CGFloat
     var blur: CGFloat
     var anchor: UnitPoint
+    /// Starts this far from its place (negative: above, as if it came down out of the notch).
+    var dy: CGFloat = 0
 
     func body(content: Content) -> some View {
         content
             .opacity(progress)
             .scaleEffect(1 - (1 - scale) * (1 - progress), anchor: anchor)
+            .offset(y: dy * (1 - progress))
             .blur(radius: blur * (1 - progress))
     }
 }
@@ -138,12 +156,14 @@ extension AnyTransition {
     static var islandMorph: AnyTransition {
         if Theme.reduceMotion { return .opacity.animation(.easeOut(duration: 0.10)) }
         return .asymmetric(
-            insertion: .modifier(active: Materialize(progress: 0, scale: 0.92, blur: 10, anchor: .top),
-                                 identity: Materialize(progress: 1, scale: 0.92, blur: 10, anchor: .top))
-                .animation(.spring(duration: 0.42, bounce: 0).delay(0.06)),
-            removal: .modifier(active: Materialize(progress: 0, scale: 0.96, blur: 6, anchor: .top),
-                               identity: Materialize(progress: 1, scale: 0.96, blur: 6, anchor: .top))
-                .animation(.easeOut(duration: 0.12))
+            // Waits for the shell to get a head start, then drifts down out of the notch into focus.
+            insertion: .modifier(active: Materialize(progress: 0, scale: 0.9, blur: 12, anchor: .top, dy: -10),
+                                 identity: Materialize(progress: 1, scale: 0.9, blur: 12, anchor: .top, dy: -10))
+                .animation(.spring(duration: 0.45, bounce: 0).delay(0.1)),
+            // Leaves first and fast, pulled up toward the notch, so the shell never closes over visible text.
+            removal: .modifier(active: Materialize(progress: 0, scale: 0.94, blur: 8, anchor: .top, dy: -6),
+                               identity: Materialize(progress: 1, scale: 0.94, blur: 8, anchor: .top, dy: -6))
+                .animation(.easeIn(duration: 0.1))
         )
     }
 
