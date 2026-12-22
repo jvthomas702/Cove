@@ -83,12 +83,17 @@ private struct TabSwitcher: View {
                     model.navigate(to: tab)
                 } label: {
                     // Icons only, so the tabs fit beside the notch on a narrow island.
-                    Image(systemName: symbol(for: tab)).font(.system(size: 11))
+                    Image(systemName: symbol(for: tab))
+                        .font(.system(size: 11, weight: model.tab == tab ? .semibold : .regular))
                         .foregroundStyle(model.tab == tab ? Theme.accent : Theme.inkSecondary)
                         .frame(width: 28, height: 26)
                         .background {
                             if model.tab == tab {
-                                Capsule().fill(Theme.surfaceRaised).matchedGeometryEffect(id: "pill", in: pill)
+                                // Blue-tinted, not grey: the selected tab glows faintly in the accent.
+                                Capsule()
+                                    .fill(Theme.accent.opacity(0.16))
+                                    .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.28), lineWidth: 0.75))
+                                    .matchedGeometryEffect(id: "pill", in: pill)
                             }
                         }
                         .overlay(alignment: .topTrailing) {
@@ -106,7 +111,9 @@ private struct TabSwitcher: View {
             }
         }
         .padding(2)
-        .background(Capsule().fill(Theme.surface))
+        .background(Capsule().fill(Theme.surface).overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.5)))
+        // The pill glides between tabs on its own spring, whatever animates the content.
+        .animation(Theme.snappy, value: model.tab)
     }
 
     private func symbol(for tab: IslandModel.Tab) -> String {

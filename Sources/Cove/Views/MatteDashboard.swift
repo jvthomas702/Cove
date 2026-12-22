@@ -35,12 +35,30 @@ struct HomePane: View {
 }
 
 private struct MatteTile: ViewModifier {
+    @State private var hovering = false
+
     func body(content: Content) -> some View {
+        // Concentric with the open island (34 pt corners, 14 pt inset).
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
         content.padding(12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Theme.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5) }
+            // Lifts a shade under the pointer, still black.
+            .background(Color.white.opacity(hovering ? 0.03 : 0))
+            .clipShape(shape)
+            .overlay {
+                if Theme.isTerminal {
+                    shape.strokeBorder(Theme.hairline, lineWidth: 0.5)
+                } else {
+                // Lit from above: the rim is brightest along the top edge and fades down the sides.
+                shape.strokeBorder(
+                    LinearGradient(colors: [Color.white.opacity(hovering ? 0.16 : 0.1), Color.white.opacity(0.03)],
+                                   startPoint: .top, endPoint: .bottom),
+                    lineWidth: 0.75)
+                }
+            }
+            .onHover { hovering = $0 }
+            .animation(Theme.snappy, value: hovering)
             .accessibilityElement(children: .contain)
     }
 }

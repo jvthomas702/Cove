@@ -462,6 +462,8 @@ struct IconButton: View {
         }
         .buttonStyle(PressableStyle())
         .onHover { hovering = $0 }
+        // Ease the ring in and out instead of snapping it on as the pointer passes.
+        .animation(Theme.snappy, value: hovering)
     }
 }
 
