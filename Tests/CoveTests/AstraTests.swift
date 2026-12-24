@@ -27,7 +27,11 @@ final class DotRoutingTests: XCTestCase {
     func testOnlyDotCallButtonIsEligible() {
         XCTAssertEqual(DotCall.destination.absoluteString, "codex://dots")
         XCTAssertEqual(DotCall.control(label: "Start call", enabled: true), .start)
-        XCTAssertEqual(DotCall.control(label: "Start call", enabled: false), .ignore)
+        XCTAssertTrue(DotCall.isButton("AXCheckBox"))
+        XCTAssertTrue(DotCall.isButton("AXButton"))
+        XCTAssertFalse(DotCall.isButton("AXStaticText"))
+        XCTAssertEqual(DotCall.control(label: "Start call", enabled: true, pressed: true), .disabled)
+        XCTAssertEqual(DotCall.control(label: "Start call", enabled: false), .disabled)
         XCTAssertEqual(DotCall.control(label: "Hang up", enabled: true), .active)
         XCTAssertEqual(DotCall.control(label: "Call in progress", enabled: false), .active)
         for other in ["Start voice chat", "Call", "Allow", "Call +1234567", "Start call recording", "Send message"] {
@@ -37,6 +41,33 @@ final class DotRoutingTests: XCTestCase {
         XCTAssertTrue(DotCall.isAppPage(URL(string: "https://chatgpt.com/dots/home")!))
         XCTAssertFalse(DotCall.isAppPage(URL(string: "https://example.org/dots")!))
         XCTAssertFalse(DotCall.isAppPage(URL(string: "https://chatgpt.com/dots-fake")!))
+        XCTAssertFalse(DotCall.permitsStart(page: nil, classes: []))
+        let header = ["conversation-header-control"]
+        XCTAssertTrue(DotCall.permitsStart(page: nil, classes: header))
+        XCTAssertFalse(DotCall.permitsStart(page: URL(string: "https://example.org/dots"), classes: header))
+    }
+
+    @MainActor func testCallRequiresConfirmationAndNeverPressesTwice() async {
+        var time: TimeInterval = 0
+        var checks = [Bool]()
+        let result = await DotCall.handoff(scan: { canPress, _ in
+            checks.append(canPress)
+            if checks.count == 1 { return .pressed }
+            return checks.count == 3 ? .active : .waiting(.missingButton)
+        }, now: { time }, pause: { time += 1 })
+        XCTAssertEqual(result, .active)
+        XCTAssertEqual(checks, [true, false, false])
+        var presses = 0
+        let timeout = await DotCall.handoff(scan: { canPress, _ in
+            if canPress { presses += 1; return .pressed }
+            return .waiting(.missingButton)
+        }, now: { time }, pause: { time += 1 })
+        XCTAssertEqual(timeout, .unconfirmed)
+        XCTAssertEqual(presses, 1)
+        let active = await DotCall.handoff(scan: { _, _ in .active })
+        XCTAssertEqual(active, .alreadyActive)
+        let failed = await DotCall.handoff(scan: { _, _ in .failed })
+        XCTAssertEqual(failed, .pressFailed)
     }
 }
 
@@ -73,7 +104,7 @@ final class DotRoutingTests: XCTestCase {
         astra.call = {
             XCTAssertFalse(listener.running)
             calls += 1
-            return .requested
+            return .active
         }
         astra.setEnabled(true)
         await waitFor(.listening, in: astra)
@@ -85,7 +116,7 @@ final class DotRoutingTests: XCTestCase {
         astra.callDot()
         await waitFor(.waiting, in: astra)
         XCTAssertEqual(calls, 1)
-        XCTAssertEqual(astra.lastResult, .requested)
+        XCTAssertEqual(astra.lastResult, .active)
         astra.setMicrophoneBusy(true)
         XCTAssertEqual(astra.state, .paused)
         astra.setMicrophoneBusy(false)

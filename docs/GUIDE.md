@@ -56,15 +56,17 @@ Timed sessions show as classes; assignments and "Availability Ends" items from D
 
 Calendars already in the Mac's Calendar app (Google added under System Settings → Internet Accounts, iCloud, Exchange) are read too, if you allow calendar access.
 
-## Call your Dot with “Hey Astra”
+## Call your Dot with “Hey Astra” or “Hey Dot”
 
 1. Set up [your Dot in ChatGPT](https://learn.chatgpt.com/docs/dots/channels) on the Mac and check that its phone button is available.
-2. Open **Cove → Settings → AI agents → ChatGPT Dot**, enable **Listen for “Hey Astra”**, and allow Microphone and Speech Recognition. Allow Cove Accessibility access so it can press **Start call**.
-3. Say **“Hey Astra”** and pause. When the call connects, try **“Check my open GitHub pull requests.”** Your Dot uses the accounts and tools connected in ChatGPT. End the call there.
+2. Open **Cove → Settings → AI agents → ChatGPT Dot**, enable **Listen for “Hey Astra” or “Hey Dot”**, and allow Microphone and Speech Recognition. Allow Cove Accessibility access so it can press **Start call**.
+3. Say **“Hey Astra”** or **“Hey Dot”** and pause. Wait for the call to connect, then speak directly to Dot. End the call in ChatGPT.
 
-The menu bar shows whether Cove is listening and lets you switch listening off. **AI → Call Dot** works with wake detection off. If the phone button is unavailable to Cove, choose your Dot in ChatGPT and press the button yourself. Automatic calling depends on the English **Start call** control in the ChatGPT desktop app.
+Dot uses the apps and computer access you’ve enabled in ChatGPT. Try “Summarize today’s unread mail,” “Draft a reply to the latest message and leave it unsent,” or “Find the most recent PDF in Downloads.” If Dot needs access, review the request in ChatGPT. Cove itself never receives the email or your spoken instructions from the call.
 
-Wake detection is off by default. When enabled, it keeps the microphone active and uses Apple's on-device English recognizer. Cove stores no wake audio or ambient transcript. It pauses for screen lock, sleep, fn dictation and, on macOS 14.2 or later, other apps recording audio. Anyone nearby can trigger the phrase. Cove releases the microphone before opening Dot. ChatGPT handles the call audio and any approvals. Turning off the wake phrase leaves a connected call running.
+The menu bar shows whether Cove is listening and lets you switch listening off. **AI → Call Dot** works with wake detection off. If the phone button is unavailable to Cove, choose your Dot in ChatGPT and press the button yourself. Automatic calling depends on the English **Start call** control in the ChatGPT desktop app. Cove presses it once and checks for in-call controls. If Cove can’t confirm the call, check ChatGPT before trying again.
+
+Wake detection is off by default. When enabled, it keeps the microphone active and uses Apple's on-device English recognizer. Cove stores no wake audio or ambient transcript. It pauses for screen lock, sleep, fn dictation and, on macOS 14.2 or later, other apps recording audio. Anyone nearby can trigger either phrase. Cove releases the microphone before opening Dot. ChatGPT handles the call audio and any approvals. Turning off the wake phrase leaves a connected call running.
 
 ## Talk to Claude with fn
 
@@ -159,7 +161,7 @@ Packaged Cove embeds Sparkle, with daily checks and automatic installation enabl
 
 ## Live Codex activity
 
-Codex's legacy completion notifier does not report ongoing work. For start, tool progress, approval waits and completion, use the [live lifecycle connection](docs/CODEX-LIVE.md). Preview it with `python3 scripts/connect-codex-live.py`, then install with `--install` and review/trust the new definitions through Codex `/hooks`. It sends only coarse activity metadata to local Cove and preserves existing hooks. It doesn't need Accessibility.
+Codex's legacy completion notifier does not report ongoing work. For start, tool progress, permission checks and completion, use the [live lifecycle connection](CODEX-LIVE.md). Preview it with `python3 scripts/connect-codex-live.py`, then install with `--install` and review/trust the new definitions through Codex `/hooks`. It sends only coarse activity metadata to local Cove and preserves existing hooks. It doesn't need Accessibility.
 
 ## Reply from the banner
 

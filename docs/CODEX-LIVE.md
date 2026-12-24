@@ -8,6 +8,6 @@ Codex requires the user to review and trust the exact new definitions using `/ho
 
 The helper sends a session ID, project basename, coarse tool phase and lifecycle status only to Cove's `127.0.0.1` endpoint. It ignores prompt text, tool arguments/results, response contents and transcript paths, does not open transcripts, emits no model context, and never changes tool permission decisions. Cove being closed or unavailable does not block Codex. No Accessibility permission is required for this hook connection.
 
-Choose **AI work** in Cove's Home widget. Working, Running a command, Editing files, Searching, Using an app, Waiting for approval, Finished and Interrupted describe lifecycle/tool events; they do not expose hidden reasoning. The previous completion notifier can remain installed and uses the same activity identity.
+Choose **AI work** in Cove's Home widget. Working, Running a command, Editing files, Searching, Using an app, Checking permissions, Finished and Interrupted describe lifecycle/tool events; they do not expose hidden reasoning. A permission check may finish automatically. Cove shows those checks quietly in the AI tab. Review any actual permission prompt in Codex. A sustained request for your input from the desktop app still triggers a Cove alert. The previous completion notifier can remain installed and uses the same activity identity.
 
 Official hook schema and trust requirements: https://learn.chatgpt.com/docs/hooks

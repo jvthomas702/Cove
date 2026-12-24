@@ -267,7 +267,7 @@ final class IslandModel: ObservableObject {
             self?.recompute()
         }
         astra.onResult = { [weak self] result in
-            self?.show(Banner(title: result == .requested ? "Calling your Dot" : "ChatGPT Dot",
+            self?.show(Banner(title: "ChatGPT Dot",
                               body: result.message, style: .info, icon: .symbol("phone.fill", Palette.green),
                               duration: 6, logged: false, source: "ChatGPT Dot"))
         }
@@ -300,6 +300,8 @@ final class IslandModel: ObservableObject {
         }
         loadShelf()
         restoreTimer()
+        // Establish the real closed width (including Nori) before the first hover.
+        recompute()
         pruneTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.prune() }
         }
