@@ -9,6 +9,16 @@ struct AIUsageView: View {
             HStack {
                 Text("Sessions seen today").font(Theme.Font.caption).foregroundStyle(Theme.inkSecondary)
                 Spacer()
+                Button {
+                    model.setExpanded(false)
+                    model.astra.callDot()
+                } label: {
+                    Label("Call Dot", systemImage: "phone.fill")
+                }
+                .buttonStyle(.plain).font(Theme.Font.caption).foregroundStyle(Theme.accent)
+                .disabled(model.astra.state == .opening)
+                .accessibilityIdentifier("ai.dot.call")
+                .help("Start a voice call with your Dot in ChatGPT")
                 Button("Account limits") { showsLimits.toggle() }
                     .buttonStyle(.plain).font(Theme.Font.caption).foregroundStyle(Theme.accent)
                     .accessibilityIdentifier("ai.limits.open")

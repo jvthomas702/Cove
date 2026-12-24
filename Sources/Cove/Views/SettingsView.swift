@@ -474,6 +474,7 @@ private struct AgentsPane: View {
     @ObservedObject var controller: SettingsController
 
     var body: some View {
+        DotSettings(controller: controller, astra: controller.model.astra)
         SettingsGroup(title: "Claude Code permission prompts",
               footer: "Smart shows prompts in the notch unless Claude's terminal is in front or you're away from the Mac. Unanswered prompts go back to the terminal.") {
             Picker("Answer prompts from the notch", selection: controller.binding(\.approvals)) {
@@ -499,6 +500,46 @@ private struct AgentsPane: View {
         VoiceSettings(controller: controller)
         Text("Connect Claude Code, Codex, ChatGPT and browser chats in Connections.")
             .font(.caption).foregroundStyle(.secondary)
+    }
+}
+
+private struct DotSettings: View {
+    @ObservedObject var controller: SettingsController
+    @ObservedObject var astra: Astra
+
+    var body: some View {
+        SettingsGroup(title: "ChatGPT Dot",
+                      footer: "Say “Hey Astra”, wait for the call to connect, then ask your question. ChatGPT handles call audio and your Dot’s tools. Hang up in ChatGPT.") {
+            ToggleRow(title: "Listen for “Hey Astra”",
+                      detail: "Keeps the microphone on for local wake detection. Cove doesn’t save audio or send a transcript.",
+                      isOn: controller.binding(\.heyAstra))
+                .accessibilityIdentifier("astra.enabled")
+            HStack(spacing: 10) {
+                Image(systemName: astra.state == .listening ? "waveform" : "mic")
+                    .foregroundStyle(astra.state == .listening ? Theme.accent : Theme.inkSecondary)
+                Text(astra.state.label).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("astra.status")
+                Spacer(minLength: 0)
+                if case .blocked = astra.state {
+                    Button("Retry") { astra.setEnabled(true) }
+                }
+                Button("Call my Dot") { astra.callDot() }
+                    .disabled(astra.state == .opening || controller.model.voice.isActive)
+                    .accessibilityIdentifier("astra.call")
+            }
+            if controller.granted[.accessibility] != true {
+                HStack {
+                    Text("Allow Accessibility so Cove can press the phone button in Dot.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Allow Accessibility…") { controller.request(.accessibility) }
+                }
+            }
+            if let result = astra.lastResult {
+                Text(result.message).font(.caption).foregroundStyle(.secondary)
+            }
+        }
     }
 }
 

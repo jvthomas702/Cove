@@ -38,6 +38,7 @@ final class UIFlowTests: XCTestCase {
 
     func testWidgetMenuAndQuietScreenshotPreserveChoice() {
         window.buttons["tab.ai"].click()
+        XCTAssertTrue(window.buttons["ai.dot.call"].waitForExistence(timeout: 5))
         XCTAssertTrue(text("Writing reply").waitForExistence(timeout: 5))
         window.buttons["Quiet screenshot"].click()
         XCTAssertTrue(window.scrollViews["ai.detail"].exists)

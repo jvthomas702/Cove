@@ -47,6 +47,16 @@ Timed sessions show as classes; assignments and "Availability Ends" items from D
 
 Calendars already in the Mac's Calendar app (Google added under System Settings → Internet Accounts, iCloud, Exchange) are read too, if you allow calendar access.
 
+## Call your Dot with “Hey Astra”
+
+1. Set up [your Dot in ChatGPT](https://learn.chatgpt.com/docs/dots/channels) on the Mac and check that its phone button is available.
+2. Open **Cove → Settings → AI agents → ChatGPT Dot**, enable **Listen for “Hey Astra”**, and allow Microphone and Speech Recognition. Allow Cove Accessibility access so it can press **Start call**.
+3. Say **“Hey Astra”** and pause. When the call connects, try **“Check my open GitHub pull requests.”** Your Dot uses the accounts and tools connected in ChatGPT. End the call there.
+
+The menu bar shows whether Cove is listening and lets you switch listening off. **AI → Call Dot** works with wake detection off. If the phone button is unavailable to Cove, choose your Dot in ChatGPT and press the button yourself. Automatic calling depends on the English **Start call** control in the ChatGPT desktop app.
+
+Wake detection is off by default. When enabled, it keeps the microphone active and uses Apple's on-device English recognizer. Cove stores no wake audio or ambient transcript. It pauses for screen lock, sleep, fn dictation and, on macOS 14.2 or later, other apps recording audio. Anyone nearby can trigger the phrase. Cove releases the microphone before opening Dot. ChatGPT handles the call audio and any approvals. Turning off the wake phrase leaves a connected call running.
+
 ## Talk to Claude with fn
 
 Speech recognition includes developer terms such as **GitHub**, **Codex**, **Claude Code** and **ChatGPT**, plus your selected project folder and configured cloud repository names. Common split renderings such as “git hub” and “get hub” become “GitHub.” Add other names under **Settings → AI agents → Talk to Claude → Speech vocabulary**, separated by commas. Cove keeps up to 100 brief recognition hints and gives the recognizer a moment to finish after you release fn. Recognition continues to run on this Mac when supported.

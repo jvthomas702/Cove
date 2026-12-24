@@ -6,7 +6,7 @@ import Speech
 @MainActor
 final class SpeechListener {
     enum Failure: Error, Equatable {
-        case microphoneDenied, speechDenied, unavailable, noInput
+        case microphoneDenied, speechDenied, unavailable, noInput, localRecognitionUnavailable
 
         var message: String {
             switch self {
@@ -14,12 +14,15 @@ final class SpeechListener {
             case .speechDenied: return "Cove can't use speech recognition. Allow it in System Settings → Privacy & Security → Speech Recognition."
             case .unavailable: return "Speech recognition isn't available right now."
             case .noInput: return "No microphone found."
+            case .localRecognitionUnavailable: return "Hey Astra needs on-device English speech recognition on this Mac."
             }
         }
     }
 
     var onTranscript: ((String) -> Void)?
     var onLevel: ((Double) -> Void)?
+    var onWake: (() -> Void)?
+    var onWakeSessionEnded: (() -> Void)?
     private(set) var transcript = ""
     private let engine = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
@@ -36,6 +39,7 @@ final class SpeechListener {
             AVCaptureDevice.requestAccess(for: .audio) { continuation.resume(returning: $0) }
         }
         guard microphone else { return .microphoneDenied }
+        guard !Task.isCancelled else { return .unavailable }
         let speech: SFSpeechRecognizerAuthorizationStatus = await withCheckedContinuation { continuation in
             SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
         }
@@ -43,24 +47,34 @@ final class SpeechListener {
     }
 
     func start(contextualStrings: [String] = SpeechVocabulary.builtIn) throws {
+        try start(contextualStrings: contextualStrings, wakeOnly: false)
+    }
+
+    func startWakeDetection() throws {
+        try start(contextualStrings: ["Hey Astra", "Astra"], wakeOnly: true)
+    }
+
+    private func start(contextualStrings: [String], wakeOnly: Bool) throws {
         cancel()
         let id = recognitionID
         recognitionEnded = false
-        guard let recognizer = SFSpeechRecognizer() ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US")),
+        let english = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+        guard let recognizer = wakeOnly ? english : (SFSpeechRecognizer() ?? english),
               recognizer.isAvailable else { throw Failure.unavailable }
+        guard !wakeOnly || recognizer.supportsOnDeviceRecognition else { throw Failure.localRecognitionUnavailable }
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
-        request.addsPunctuation = true
-        request.taskHint = .dictation
+        request.addsPunctuation = !wakeOnly
+        request.taskHint = wakeOnly ? .search : .dictation
         request.contextualStrings = contextualStrings
-        if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
+        request.requiresOnDeviceRecognition = wakeOnly || recognizer.supportsOnDeviceRecognition
 
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw Failure.noInput }
         input.removeTap(onBus: 0)
         input.installTap(onBus: 0, bufferSize: 1024, format: format,
-                         block: Self.tap(request: request, level: { [weak self] level in
+                         block: Self.tap(request: request, showLevel: !wakeOnly, level: { [weak self] level in
                              Task { @MainActor in
                                  guard let self, self.recognitionID == id else { return }
                                  self.onLevel?(level)
@@ -69,10 +83,20 @@ final class SpeechListener {
         tapInstalled = true
         self.request = request
         transcript = ""
-        task = recognizer.recognitionTask(with: request, resultHandler: Self.results { [weak self] text, final, failed in
+        task = recognizer.recognitionTask(with: request, resultHandler: Self.results(wakeOnly: wakeOnly) { [weak self] text, final, failed in
             Task { @MainActor in
                 guard let self, self.recognitionID == id else { return }
-                self.receive(text: text, final: final, failed: failed)
+                if wakeOnly {
+                    if text != nil && !failed {
+                        self.cancel()
+                        self.onWake?()
+                    } else if final || failed {
+                        self.cancel()
+                        self.onWakeSessionEnded?()
+                    }
+                } else {
+                    self.receive(text: text, final: final, failed: failed)
+                }
             }
         })
         engine.prepare()
@@ -141,18 +165,26 @@ final class SpeechListener {
     // The audio tap and the recognition callback run on background queues. They're built here, outside
     // the main actor, so neither closure is treated as main-actor code.
 
-    nonisolated private static func tap(request: SFSpeechAudioBufferRecognitionRequest,
+    nonisolated private static func tap(request: SFSpeechAudioBufferRecognitionRequest, showLevel: Bool,
                                         level: @escaping @Sendable (Double) -> Void) -> AVAudioNodeTapBlock {
         { buffer, _ in
             request.append(buffer)
-            level(Self.level(of: buffer))
+            if showLevel { level(Self.level(of: buffer)) }
         }
     }
 
-    nonisolated private static func results(_ forward: @escaping @Sendable (String?, Bool, Bool) -> Void)
+    nonisolated private static func results(wakeOnly: Bool, _ forward: @escaping @Sendable (String?, Bool, Bool) -> Void)
         -> (SFSpeechRecognitionResult?, Error?) -> Void {
         { result, error in
-            forward(result?.bestTranscription.formattedString, result?.isFinal ?? false, error != nil)
+            if wakeOnly {
+                // Only the wake signal crosses to the main actor. Never retain ambient speech in transcript.
+                let heard = result.map { AstraPhrase.matches($0.bestTranscription.formattedString) } ?? false
+                if heard || result?.isFinal == true || error != nil {
+                    forward(heard ? "Hey Astra" : nil, result?.isFinal ?? false, error != nil)
+                }
+            } else {
+                forward(result?.bestTranscription.formattedString, result?.isFinal ?? false, error != nil)
+            }
         }
     }
 

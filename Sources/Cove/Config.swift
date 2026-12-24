@@ -135,6 +135,8 @@ struct CoveConfig: Codable {
     var agentRecap: Bool = true
     /// Hold fn (🌐) to talk to Claude: Cove listens, asks Claude Code, and shows the answer in the island.
     var voiceAssistant: Bool = true
+    /// Listen locally for "Hey Astra" to start a call with the user's ChatGPT Dot.
+    var heyAstra: Bool = false
     /// The folder Claude works in for spoken requests (nil = your home folder).
     var voiceFolder: String? = nil
     /// Let spoken requests edit files without asking (Claude Code's acceptEdits mode). Off: Claude can
@@ -258,6 +260,7 @@ struct CoveConfig: Codable {
         aiWorkInNotch = value(.aiWorkInNotch, d.aiWorkInNotch)
         agentRecap = value(.agentRecap, d.agentRecap)
         voiceAssistant = value(.voiceAssistant, d.voiceAssistant)
+        heyAstra = value(.heyAstra, d.heyAstra)
         voiceFolder = value(.voiceFolder, d.voiceFolder)
         voiceCanEdit = value(.voiceCanEdit, d.voiceCanEdit)
         voiceSpeaks = value(.voiceSpeaks, d.voiceSpeaks)

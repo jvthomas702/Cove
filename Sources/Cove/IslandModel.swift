@@ -86,6 +86,7 @@ final class IslandModel: ObservableObject {
     let accountLimits = AccountLimits()
     /// Hold fn to talk to Claude (see VoiceAssistant).
     let voice = VoiceAssistant()
+    let astra = Astra()
     let fileBrowser = FileBrowser()
     @Published var filesMode: FilesMode = .shelf { didSet { recompute() } }
     /// A conversion is running (the Convert menus show a spinner and stay disabled).
@@ -238,8 +239,14 @@ final class IslandModel: ObservableObject {
         }
         voice.config = { [weak self] in self?.config ?? CoveConfig() }
         voice.onChange = { [weak self] in
+            if let self { self.astra.setClaudeBusy(self.voice.isActive) }
             self?.objectWillChange.send()
             self?.recompute()
+        }
+        astra.onResult = { [weak self] result in
+            self?.show(Banner(title: result == .requested ? "Calling your Dot" : "ChatGPT Dot",
+                              body: result.message, style: .info, icon: .symbol("phone.fill", Palette.green),
+                              duration: 6, logged: false, source: "Hey Astra"))
         }
         codexChats.onState = { [weak self] chat, status in
             guard let self else { return }
@@ -386,7 +393,15 @@ final class IslandModel: ObservableObject {
     }
 
     /// The green (camera) or orange (microphone) dot shown in the trailing wing, whatever else is there.
-    var privacyDot: PrivacyDot? { config.privacyIndicator ? mediaUse.dot : nil }
+    var privacyDot: PrivacyDot? {
+        guard config.privacyIndicator else { return nil }
+        return mediaUse.dot ?? (astra.state == .listening ? .microphone : nil)
+    }
+
+    func astraStateChanged() {
+        objectWillChange.send()
+        recompute()
+    }
 
     func setMediaUse(_ use: MediaUse) {
         guard use != mediaUse else { return }

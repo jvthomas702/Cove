@@ -117,6 +117,7 @@ struct UIHostView: View {
                             timerStore: QuickTimerStore(defaults: timerDefaults),
                             usageStore: AIUsageStore(url: FileManager.default.temporaryDirectory.appendingPathComponent("cove-ui-usage-\(UUID().uuidString).json")))
         model.agentLauncher.folder = UIFeed.root
+        model.astra.call = { .manual }
         model.accountLimits.resolveExecutable = { URL(fileURLWithPath: "/usr/bin/true") }
         model.accountLimits.readCodex = { _ in
             [QuotaWindow(id: "codex.primary", title: "5h", usedPercent: 35, resetsAt: Date().addingTimeInterval(3600)),

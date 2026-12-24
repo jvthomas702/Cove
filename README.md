@@ -14,6 +14,7 @@ Native Swift and SwiftUI, MIT licensed, macOS 14 or later.
 |---|---|
 | **Agents** | Claude Code and Codex sessions show live beside the notch ("Editing eval.py", "$ pytest"), then a banner with the final message. Reply from the banner to keep the conversation going. The AI tab lists today's finished runs. |
 | **Talk to Claude** | Hold fn, ask a question or give a task, and let go. Developer vocabulary helps recognize words like GitHub; add your own terms in Settings. Claude Code answers in the island as it writes. |
+| **Hey Astra** | Start a voice call with your ChatGPT Dot from the AI tab or by saying “Hey Astra”. Enable local wake detection in **Settings → AI agents → ChatGPT Dot**. Wait for the call to connect, then speak. |
 | **AI usage** | See Cloud, Desktop and Terminal sessions in the AI tab, with live counts and reported session tokens. The day's counts survive restarts; click a source to filter recent tasks. **Account limits** shows remaining Codex and Claude quota with reset times. |
 | **Cloud agents** | Message your Claude sessions on claude.ai/code from the AI tab, or start a new one for a repo. |
 | **Approvals** | When Claude Code asks permission, the island drops down with the command or a red and green diff, plus **Allow**, **Always allow** and **Deny**. ⌃⌥Y and ⌃⌥N work too. |
