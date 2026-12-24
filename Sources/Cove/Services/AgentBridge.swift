@@ -37,10 +37,12 @@ final class AgentBridge {
         switch event {
         case "UserPromptSubmit":
             let prompt = (obj["prompt"] as? String ?? "").oneLine(max: 90)
+            model.sessionPrompts.notePrompt(obj["prompt"] as? String ?? "", id: id)
             model.agentStarted(
                 id: id, agent: .claude, title: project,
                 detail: prompt.isEmpty ? "Thinking…" : prompt,
-                ownerApp: NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+                // A prompt sent from Cove didn't come from the app that happens to be in front.
+                ownerApp: model.sessionPrompts.isRunning(id) ? nil : NSWorkspace.shared.frontmostApplication?.bundleIdentifier
             )
 
         case "PreToolUse":
@@ -74,14 +76,21 @@ final class AgentBridge {
         case "Stop":
             let transcript = obj["transcript_path"] as? String
             // Finish synchronously; late transcript I/O may enrich only this exact completion.
-            model.agentFinished(id: id, agent: .claude, title: project, summary: nil)
+            let reply = obj["last_assistant_message"] as? String
+            model.agentFinished(id: id, agent: .claude, title: project, summary: reply?.oneLine(max: 160))
+            if let reply { model.sessionPrompts.noteReply(reply, id: id) }
+            model.sessionPrompts.turnEnded(id)
             let island = self.model
             DispatchQueue.global(qos: .utility).async {
-                let summary = transcript.flatMap { TranscriptReader.lastAssistantText(path: $0) }?.oneLine(max: 160)
+                // Older Claude Code versions leave the final message out of the hook.
+                let text = reply == nil ? transcript.flatMap { TranscriptReader.lastAssistantText(path: $0) } : nil
                 let usage = transcript.flatMap { TranscriptReader.usage(path: $0) }
                 Task { @MainActor in
                     guard self.claudeRevisions[id] == revision else { return }
-                    if let summary { island.updateFinishedSummary(id: id, summary: summary) }
+                    if let text {
+                        island.updateFinishedSummary(id: id, summary: text.oneLine(max: 160))
+                        island.sessionPrompts.noteReply(text, id: id)
+                    }
                     if let usage { island.setUsage(id: id, usage) }
                 }
             }

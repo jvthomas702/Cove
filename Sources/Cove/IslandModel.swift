@@ -79,9 +79,25 @@ final class IslandModel: ObservableObject {
     let sports: SportsMonitor
     let agentLauncher = AgentLauncher()
     let codexChats = CodexChats()
-    /// Where the AI tab's composer sends: a Codex chat, a Claude cloud session, or a new task.
-    enum ComposeTarget: String, CaseIterable { case chat = "Chat", cloud = "Cloud", newTask = "New task" }
-    @Published var composeTarget: ComposeTarget = .chat
+    /// Where the AI tab's prompt box sends: the selected Claude Code session, a Codex chat, a Claude
+    /// cloud session, or a new task.
+    enum ComposeTarget: CaseIterable { case session, chat, cloud, newTask }
+    /// Follows the selected session. A draft you've started moves along with it.
+    @Published var composeTarget: ComposeTarget = .newTask {
+        didSet {
+            guard oldValue != composeTarget else { return }
+            let text = draft(for: oldValue)
+            if !text.isEmpty, draft(for: composeTarget).isEmpty {
+                setDraft(text, for: composeTarget)
+                setDraft("", for: oldValue)
+            }
+        }
+    }
+    /// The session the prompt box was aimed at when you started typing.
+    private var promptSessionID: String?
+    /// You picked the destination yourself, so it stays until you pick another session.
+    private var composerChosen = false
+    let sessionPrompts = SessionPrompter()
     let cloudAgents = CloudAgents()
     /// Hold fn to talk to Claude (see VoiceAssistant).
     let voice = VoiceAssistant()
@@ -229,6 +245,8 @@ final class IslandModel: ObservableObject {
             tab = .ai
             self.config.homeWidget = .sports
         }
+        sessionPrompts.model = self
+        agentLauncher.agent = .claude
         voice.config = { [weak self] in self?.config ?? CoveConfig() }
         voice.onChange = { [weak self] in
             self?.objectWillChange.send()
@@ -911,6 +929,7 @@ final class IslandModel: ObservableObject {
     func removeActivity(_ id: String) {
         activities.removeAll { $0.id == id }
         aiSteps.removeValue(forKey: id)
+        sessionPrompts.keep(only: Set(activities.map(\.id)))
         forgetCIRun(id)
         dropBanners(forActivity: id)
         recompute()
@@ -918,6 +937,10 @@ final class IslandModel: ObservableObject {
 
     func open(_ a: Activity) {
         markSeen(a.id)
+        if sessionPrompts.isOwned(a.id) {
+            continueInTerminal(a)
+            return
+        }
         if let url = a.openURL {
             if let owner = a.ownerApp, let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: owner) {
                 NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: NSWorkspace.OpenConfiguration())
@@ -975,7 +998,9 @@ final class IslandModel: ObservableObject {
         activities.removeAll { a in
             switch a.state {
             case .done, .failed:
-                return a.seen && now.timeIntervalSince(a.finishedAt ?? now) > 600
+                // A session you can still prompt stays around longer than one you can only read.
+                let promptable = a.resume?.agent == .claude
+                return a.seen && now.timeIntervalSince(a.finishedAt ?? now) > (promptable ? 2 * 3600 : 600)
             case .running, .attention:
                 // Agent sessions that went silent for an hour were probably killed without a Stop event.
                 return a.agent != .command && now.timeIntervalSince(a.updatedAt) > 3600
@@ -984,6 +1009,7 @@ final class IslandModel: ObservableObject {
         if activities.count > 12 { activities = Array(activities.prefix(12)) }
         let retained = Set(activities.map(\.id))
         aiSteps = aiSteps.filter { retained.contains($0.key) }
+        sessionPrompts.keep(only: retained)
         for id in ciRuns.keys where !retained.contains(id) { forgetCIRun(id) }
         recompute()
     }
@@ -1232,6 +1258,142 @@ final class IslandModel: ObservableObject {
     func selectAIActivity(_ activity: Activity) {
         if !aiActivityFilter.includes(activity) { aiActivityFilter = .all }
         selectedAIActivityID = activity.id
+        aimComposer(at: activity)
+    }
+
+    // MARK: - Prompting from the AI tab
+
+    /// Whether what you type can go to this activity's own conversation.
+    func composeTarget(for activity: Activity) -> ComposeTarget? {
+        if cloudSessionID(for: activity) != nil { return .cloud }
+        if activity.resume?.agent == .claude { return .session }
+        if activity.agent == .codex, codexChat(for: activity) != nil { return .chat }
+        return nil
+    }
+
+    private func codexChat(for activity: Activity) -> CodexChat? {
+        guard activity.id.hasPrefix("codex:") else { return nil }
+        return codexChats.chats.first { $0.id == activity.id.dropFirst(6) }
+    }
+
+    private func aimComposer(at activity: Activity) {
+        promptSessionID = nil
+        composerChosen = false
+        switch composeTarget(for: activity) {
+        case .cloud: messageCloudSession(for: activity)
+        case .session:
+            composeTarget = .session
+            promptSessionID = activity.id
+        case .chat:
+            if let chat = codexChat(for: activity) { codexChats.selectedID = chat.id }
+            composeTarget = .chat
+        case .newTask, nil: composeNewTask(agentLauncher.agent)
+        }
+    }
+
+    /// The tab opened, or another session came to the front. Never re-aims a draft you've started.
+    func aimComposerIfIdle() {
+        guard !composerChosen else { return }
+        guard draft(for: composeTarget).isEmpty, let activity = selectedAIActivity else {
+            if composeTarget == .session, selectedAIActivity == nil { composeNewTask(agentLauncher.agent) }
+            return
+        }
+        aimComposer(at: activity)
+    }
+
+    /// You started typing: keep the box, and the tab, on this session even if another one gets busy.
+    func holdComposer() {
+        guard composeTarget == .session, let activity = selectedAIActivity else { return }
+        selectedAIActivityID = activity.id
+        promptSessionID = activity.id
+    }
+
+    /// A destination picked from the prompt box's menu.
+    func chooseComposer(_ target: ComposeTarget, agent: LaunchAgent? = nil) {
+        if target == .newTask { composeNewTask(agent ?? agentLauncher.agent) } else { composeTarget = target }
+        composerChosen = true
+    }
+
+    private func composeNewTask(_ agent: LaunchAgent) {
+        promptSessionID = nil
+        agentLauncher.agent = agent
+        if agentLauncher.folder == nil { agentLauncher.folder = suggestedTaskFolder }
+        composeTarget = .newTask
+    }
+
+    /// The project of the session you're looking at, else the most recent one.
+    private var suggestedTaskFolder: URL? {
+        let recent = [selectedAIActivity].compactMap { $0 } + aiActivities
+        return recent.compactMap { $0.resume?.cwd }.map { URL(fileURLWithPath: $0) }.first(where: FileBrowser.isBrowsableFolder)
+    }
+
+    func sendToSelectedSession() {
+        guard let activity = selectedAIActivity, promptSessionID == nil || promptSessionID == activity.id else {
+            promptSessionID = nil
+            sessionPrompts.say("That session is gone. Check who this goes to, then send again.")
+            return
+        }
+        sessionPrompts.send(to: activity.id)
+    }
+
+    /// Claude Code tasks run here, with the answer in the AI tab. Codex and cloud tasks open in Terminal.
+    func startTask() {
+        guard agentLauncher.agent == .claude else { agentLauncher.launch(); return }
+        guard agentLauncher.canLaunch, let folder = agentLauncher.folder,
+              let id = sessionPrompts.start(agentLauncher.prompt, in: folder) else { return }
+        agentLauncher.prompt = ""
+        followSession(id)
+    }
+
+    /// Selects a session Cove just started and aims the prompt box at it.
+    func followSession(_ id: String) {
+        guard let activity = activity(id) else { return }
+        selectAIActivity(activity)
+    }
+
+    /// Opens a session in Terminal with Claude's normal interface. A run in progress has to end first.
+    func continueInTerminal(_ a: Activity) {
+        guard let target = a.resume, !sessionPrompts.isRunning(a.id) else { return }
+        guard let executable = agentLauncher.resolveExecutable(target.agent) else {
+            sessionPrompts.say("Install \(target.agent.rawValue) and sign in from Terminal first.")
+            return
+        }
+        do {
+            let script = try ResumeCommand.prepareOpen(target, executable: executable)
+            agentLauncher.openCommand(script) { [weak self] error in
+                Task { @MainActor in
+                    guard let error else { return }
+                    try? FileManager.default.removeItem(at: script.deletingLastPathComponent())
+                    self?.sessionPrompts.say("Couldn’t open Terminal: \(error.localizedDescription)")
+                }
+            }
+            setExpanded(false)
+        } catch { sessionPrompts.say(error.localizedDescription) }
+    }
+
+    /// What a session is called in the AI tab: the request it started with, else its project.
+    func sessionTitle(_ activity: Activity) -> String {
+        guard activity.id.hasPrefix("claude:"),
+              let first = sessionPrompts.conversations[activity.id]?.first, first.role == .you else { return activity.title }
+        return first.text.oneLine(max: 60)
+    }
+
+    private func draft(for target: ComposeTarget) -> String {
+        switch target {
+        case .session: return sessionPrompts.prompt
+        case .chat: return codexChats.prompt
+        case .cloud: return cloudAgents.prompt
+        case .newTask: return agentLauncher.prompt
+        }
+    }
+
+    private func setDraft(_ text: String, for target: ComposeTarget) {
+        switch target {
+        case .session: sessionPrompts.prompt = text
+        case .chat: codexChats.prompt = text
+        case .cloud: cloudAgents.prompt = text
+        case .newTask: agentLauncher.prompt = text
+        }
     }
 
     var aiStatusState: ActivityState? {
@@ -1638,6 +1800,8 @@ final class IslandModel: ObservableObject {
     func shouldRouteApproval(activityID: String) -> Bool {
         switch config.approvals.lowercased() {
         case "off": return false
+        // Sessions run from the AI tab have no terminal to ask in.
+        case _ where sessionPrompts.isRunning(activityID): return true
         case "always": return true
         default:
             // Away from the Mac with phone answers on: send it to the phone instead of a terminal nobody sees.

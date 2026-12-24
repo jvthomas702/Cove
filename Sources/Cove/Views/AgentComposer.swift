@@ -1,11 +1,14 @@
 import AppKit
 import SwiftUI
 
+/// The AI tab's prompt box. It aims at the session you're looking at; the chip above the field says where
+/// a prompt goes and picks another session, a Codex chat, a cloud session, or a new task.
 struct AgentComposer: View {
     @ObservedObject var model: IslandModel
     @ObservedObject var launcher: AgentLauncher
     @ObservedObject var chats: CodexChats
     @ObservedObject var cloud: CloudAgents
+    @ObservedObject var sessions: SessionPrompter
     @FocusState private var focused: Bool
     @State private var addingLink = false
 
@@ -14,182 +17,227 @@ struct AgentComposer: View {
         self.launcher = model.agentLauncher
         self.chats = model.codexChats
         self.cloud = model.cloudAgents
+        self.sessions = model.sessionPrompts
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                destinationMenu
+                if model.composeTarget == .newTask { folderButton }
+                Text(status)
+                    .font(.system(size: 10, design: Theme.isTerminal ? .monospaced : .default))
+                    .foregroundStyle(Theme.inkTertiary).lineLimit(1).truncationMode(.tail)
+                    .help(status)
+                    .accessibilityIdentifier(statusID)
+                Spacer(minLength: 0)
+                accessories
+            }
+            promptRow
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.card).fill(Theme.surface))
+        .overlay {
+            RoundedRectangle(cornerRadius: Theme.Radius.card)
+                .strokeBorder(focused ? Theme.accent.opacity(0.55) : Theme.hairline, lineWidth: 1)
+        }
+        .animation(Theme.snappy, value: focused)
+        .onAppear { model.aimComposerIfIdle() }
+        .onChange(of: model.selectedAIActivity?.id) { _, _ in if !focused { model.aimComposerIfIdle() } }
+        .onChange(of: model.composeTarget) { _, target in if target != .cloud { addingLink = false } }
+        .onChange(of: focused) { _, active in
+            guard active else { return }
+            model.openByClick()
+            model.holdComposer()
+        }
+    }
+
+    // MARK: Where it goes
+
+    private var destinationName: String {
+        switch model.composeTarget {
+        case .session: return model.selectedAIActivity.map(model.sessionTitle) ?? "Choose a session"
+        case .chat: return chats.selectedChat?.title ?? "Choose a Codex chat"
+        case .cloud: return addingLink ? "Add a cloud session" : cloud.selected?.title ?? "Add a cloud session"
+        case .newTask: return Self.newTaskTitle(launcher.agent)
+        }
+    }
+
+    private var destinationSymbol: String {
+        switch model.composeTarget {
+        case .session: return AgentKind.claude.symbol
+        case .chat: return AgentKind.codex.symbol
+        case .cloud: return "cloud.fill"
+        case .newTask: return "plus"
+        }
+    }
+
+    private var destinationTint: Color {
+        switch model.composeTarget {
+        case .session, .cloud: return AgentKind.claude.tint
+        case .chat: return AgentKind.codex.tint
+        case .newTask: return Theme.accent
+        }
+    }
+
+    static func newTaskTitle(_ agent: LaunchAgent) -> String {
+        switch agent {
+        case .claude: return "New Claude task"
+        case .codex: return "New Codex task"
+        case .claudeCloud: return "New cloud task"
+        }
+    }
+
+    private var destinationMenu: some View {
+        Menu {
+            let local = model.aiActivities.filter { model.composeTarget(for: $0) == .session }
+            if !local.isEmpty {
+                Section("Claude Code") {
+                    ForEach(local) { activity in
+                        Button(short(model.sessionTitle(activity))) { model.selectAIActivity(activity) }
+                    }
+                }
+            }
+            if !chats.chats.isEmpty {
+                Section("Codex chats") {
+                    ForEach(chats.chats.prefix(8)) { chat in
+                        Button(short(chat.title)) { chats.selectedID = chat.id; model.chooseComposer(.chat) }
+                    }
+                }
+            }
+            Section("Claude cloud") {
+                ForEach(cloud.sessions.prefix(8)) { session in
+                    Button(short(session.title)) { cloud.selectedID = session.id; model.chooseComposer(.cloud) }
+                }
+                Button("Add a cloud session…") { model.chooseComposer(.cloud); addingLink = true }
+            }
+            Section("Start something new") {
+                ForEach([LaunchAgent.claude, .codex, .claudeCloud], id: \.self) { agent in
+                    Button(Self.newTaskTitle(agent)) { model.chooseComposer(.newTask, agent: agent) }
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: destinationSymbol).font(.system(size: 9, weight: .bold)).foregroundStyle(destinationTint)
+                Text(short(destinationName)).font(Theme.Font.caption.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)).foregroundStyle(Theme.accent)
+            }
+            .padding(.horizontal, 9).frame(height: 22)
+            .background(RoundedRectangle(cornerRadius: Theme.isTerminal ? 3 : 11).fill(Theme.accent.opacity(0.10)))
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .help("Where your prompt goes")
+        .accessibilityLabel("Send to \(destinationName)")
+        .accessibilityIdentifier("agent.destination")
+    }
+
+    private var folderButton: some View {
+        Button { model.openByClick(); launcher.chooseFolder() } label: {
+            Label(launcher.folder?.lastPathComponent ?? "Choose folder", systemImage: "folder").lineLimit(1)
+        }
+        .buttonStyle(PillButtonStyle(compact: true)).fixedSize()
+        .help(launcher.folder?.path ?? "Choose the folder the agent will work in")
+        .accessibilityIdentifier("agent.folder")
+    }
+
+    @ViewBuilder private var accessories: some View {
+        switch model.composeTarget {
+        case .cloud:
+            if addingLink {
+                IconButton(systemImage: "xmark", size: 10, hit: 22) { addingLink = false }
+                    .help("Cancel").accessibilityLabel("Cancel adding a session").accessibilityIdentifier("cloud.add")
+            } else if let selected = cloud.selected {
+                IconButton(systemImage: "arrow.up.forward.app", size: 10, hit: 22) { NSWorkspace.shared.open(selected.url) }
+                    .help("Open this session on claude.ai").accessibilityLabel("Open session on claude.ai")
+                    .accessibilityIdentifier("cloud.open")
+                    .contextMenu { Button("Forget \(short(selected.title))") { cloud.remove(selected.id) } }
+            }
+        case .chat:
+            IconButton(systemImage: "arrow.up.forward.app", size: 10, hit: 22) { model.openByClick(); chats.openSelected() }
+                .help("Open this chat in Codex").accessibilityLabel("Open chat")
+                .disabled(chats.selectedChat == nil).accessibilityIdentifier("chat.open")
+            IconButton(systemImage: "arrow.clockwise", size: 10, hit: 22) { chats.refresh() }
+                .help("Refresh chats").accessibilityLabel("Refresh chats").accessibilityIdentifier("chat.refresh")
+        case .session, .newTask:
+            EmptyView()
+        }
     }
 
     private var status: String {
         switch model.composeTarget {
+        case .session:
+            if !sessions.status.isEmpty { return sessions.status }
+            return model.selectedAIActivity?.isLive == true ? "Working. Your prompt waits for this turn to end." : "Continues this conversation."
         case .chat: return chats.status
         case .cloud: return cloud.status
-        case .newTask: return launcher.status
+        case .newTask:
+            guard launcher.agent == .claude else { return launcher.status }
+            if launcher.folder == nil { return "Pick the folder Claude works in." }
+            return sessions.status.isEmpty ? "Claude works here and answers above." : sessions.status
         }
     }
 
     private var statusID: String {
         switch model.composeTarget {
+        case .session: return "session.status"
         case .chat: return "chat.status"
         case .cloud: return "cloud.status"
         case .newTask: return "agent.status"
         }
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Picker("Send to", selection: $model.composeTarget) {
-                    ForEach(IslandModel.ComposeTarget.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }.pickerStyle(.segmented).labelsHidden().frame(width: 210).accessibilityIdentifier("agent.destination")
-                Text(status)
-                    .font(.system(size: 10, design: Theme.isTerminal ? .monospaced : .default))
-                    .foregroundStyle(Theme.inkTertiary).lineLimit(1).truncationMode(.middle)
-                    .help(status)
-                    .accessibilityIdentifier(statusID)
-                Spacer(minLength: 0)
-                if model.composeTarget == .cloud {
-                    IconButton(systemImage: addingLink ? "xmark" : "link.badge.plus", size: 11, hit: 24) {
-                        model.openByClick(); addingLink.toggle()
-                    }
-                    .help(addingLink ? "Cancel" : "Add a cloud session by its claude.ai/code link")
-                    .accessibilityLabel(addingLink ? "Cancel adding a session" : "Add cloud session")
-                    .accessibilityIdentifier("cloud.add")
-                    IconButton(systemImage: "arrow.up.forward.app", size: 11, hit: 24) {
-                        if let url = cloud.selected?.url { NSWorkspace.shared.open(url) }
-                    }
-                    .help("Open this session on claude.ai").accessibilityLabel("Open session on claude.ai")
-                    .disabled(cloud.selected == nil).accessibilityIdentifier("cloud.open")
-                }
-                if model.composeTarget == .chat {
-                    IconButton(systemImage: "arrow.up.forward.app", size: 11, hit: 24) { model.openByClick(); chats.openSelected() }
-                        .help("Open this chat in Codex").accessibilityLabel("Open chat")
-                        .disabled(chats.selectedChat == nil).accessibilityIdentifier("chat.open")
-                    IconButton(systemImage: "arrow.clockwise", size: 11, hit: 24) { chats.refresh() }
-                        .help("Refresh chats").accessibilityLabel("Refresh chats").accessibilityIdentifier("chat.refresh")
-                }
+    // MARK: What you type
+
+    @ViewBuilder private var promptRow: some View {
+        switch model.composeTarget {
+        case .session:
+            promptField("Ask a follow-up or give the next step…", text: $sessions.prompt, id: "session.prompt",
+                        sendID: "session.send", canSend: sessions.hasDraft && model.selectedAIActivity != nil) { model.sendToSelectedSession() }
+        case .chat:
+            promptField("Message this Codex chat…", text: $chats.prompt, id: "chat.prompt",
+                        sendID: "chat.send", canSend: chats.canSend, busy: chats.sending) { chats.send() }
+        case .cloud where addingLink || cloud.sessions.isEmpty:
+            promptField("Paste a claude.ai/code session link", text: $cloud.linkDraft, id: "cloud.link",
+                        sendID: "cloud.addLink", canSend: CloudAgents.sessionID(in: cloud.linkDraft) != nil, symbol: "plus", label: "Add") {
+                if cloud.addFromDraft() { addingLink = false }
             }
-            switch model.composeTarget {
-            case .chat: chatComposer
-            case .cloud: if addingLink || cloud.sessions.isEmpty { cloudLinkField } else { cloudComposer }
-            case .newTask: newTaskComposer
-            }
+        case .cloud:
+            promptField("Message this cloud session…", text: $cloud.prompt, id: "cloud.prompt",
+                        sendID: "cloud.send", canSend: cloud.canSend, busy: cloud.sending) { cloud.send() }
+        case .newTask:
+            promptField("What should \(launcher.agent == .codex ? "Codex" : "Claude") do?", text: $launcher.prompt, id: "agent.prompt",
+                        sendID: "agent.start", canSend: launcher.canLaunch, busy: launcher.launching, label: "Start") { model.startTask() }
         }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: Theme.Radius.card).fill(Theme.surface))
-        .overlay { if Theme.isTerminal { RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.hairline, lineWidth: 1) } }
-        .onChange(of: focused) { _, active in if active { model.openByClick() } }
     }
 
-    /// `$` / `›` before the field in the terminal look, nothing otherwise.
-    @ViewBuilder private func promptGlyph(_ glyph: String) -> some View {
-        if Theme.isTerminal { Text(glyph).font(Theme.Font.code.weight(.bold)).foregroundStyle(Theme.accent) }
-    }
-
-    private var newTaskComposer: some View {
-        HStack(spacing: 8) {
-            Picker("Agent", selection: $launcher.agent) {
-                ForEach(LaunchAgent.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }.labelsHidden().fixedSize().accessibilityIdentifier("agent.choice")
-            Button {
-                model.openByClick(); launcher.chooseFolder()
-            } label: {
-                Label(launcher.folder?.lastPathComponent ?? "Project", systemImage: "folder")
-                    .frame(maxWidth: 110, alignment: .leading)
-            }.buttonStyle(PillButtonStyle())
-                .help((launcher.folder?.path ?? "Choose the folder the agent will work in") + " · opens an interactive session in Terminal")
-                .accessibilityIdentifier("agent.folder")
-            promptGlyph("$")
-            TextField("What should the agent do?", text: $launcher.prompt, axis: .vertical)
-                .textFieldStyle(.plain).font(Theme.isTerminal ? Theme.Font.code : Theme.Font.body).lineLimit(1...2)
-                .focused($focused).accessibilityIdentifier("agent.prompt")
-                .onSubmit { start() }
-            Button(action: start) { Label("Start", systemImage: "arrow.up") }
-                .buttonStyle(PillButtonStyle(prominent: true)).disabled(!launcher.canLaunch)
-                .accessibilityIdentifier("agent.start")
-        }.font(Theme.Font.caption)
-    }
-
-    /// Recent chats only, so the menu stays short; the chosen chat is kept even if it's older.
-    private var chatChoices: [CodexChat] {
-        var recent = Array(chats.chats.prefix(10))
-        if let selected = chats.selectedChat, !recent.contains(selected) { recent.append(selected) }
-        return recent
-    }
-
-    private func shortTitle(_ title: String) -> String {
-        title.count > 34 ? String(title.prefix(33)) + "…" : title
-    }
-
-    private var chatComposer: some View {
-        HStack(spacing: 8) {
-            Picker("Chat", selection: $chats.selectedID) {
-                if chats.chats.isEmpty { Text("Open Codex to load chats").tag("") }
-                if !chats.selectedID.isEmpty && chats.selectedChat == nil { Text("Chat unavailable").tag(chats.selectedID) }
-                ForEach(chatChoices) { chat in Text(shortTitle(chat.title)).tag(chat.id) }
-            }.labelsHidden().frame(maxWidth: 160).accessibilityIdentifier("chat.choice")
-                .help(chats.selectedChat.map { "\($0.title) · \($0.folder)" } ?? "Choose a Codex chat")
-            promptGlyph("›")
-            TextField("Message the selected chat…", text: $chats.prompt, axis: .vertical)
-                .textFieldStyle(.plain).font(Theme.isTerminal ? Theme.Font.code : Theme.Font.body).lineLimit(1...2)
-                .focused($focused).accessibilityIdentifier("chat.prompt")
-                .onSubmit { send() }
-            Button(action: send) { Label(chats.sending ? "Sending…" : "Send", systemImage: "arrow.up") }
-                .buttonStyle(PillButtonStyle(prominent: true)).disabled(!chats.canSend).accessibilityIdentifier("chat.send")
-        }.font(Theme.Font.caption)
-    }
-
-    // MARK: Cloud sessions
-
-    private var cloudComposer: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                Picker("Session", selection: $cloud.selectedID) {
-                    ForEach(cloud.sessions) { session in Text(shortTitle(session.title)).tag(session.id) }
-                }.labelsHidden().frame(maxWidth: 170).accessibilityIdentifier("cloud.choice")
-                    .help(cloud.selected.map { [$0.title, $0.repo].compactMap { $0 }.joined(separator: " · ") } ?? "Choose a cloud session")
-                    .contextMenu {
-                        if let selected = cloud.selected {
-                            Button("Forget \(shortTitle(selected.title))") { cloud.remove(selected.id) }
-                        }
-                    }
-                promptGlyph("›")
-                TextField("Message the cloud session…", text: $cloud.prompt, axis: .vertical)
-                    .textFieldStyle(.plain).font(Theme.isTerminal ? Theme.Font.code : Theme.Font.body).lineLimit(1...2)
-                    .focused($focused).accessibilityIdentifier("cloud.prompt")
-                    .onSubmit { sendCloud() }
-                Button(action: sendCloud) { Label(cloud.sending ? "Sending…" : "Send", systemImage: "arrow.up") }
-                    .buttonStyle(PillButtonStyle(prominent: true)).disabled(!cloud.canSend).accessibilityIdentifier("cloud.send")
+    private func promptField(_ placeholder: String, text: Binding<String>, id: String, sendID: String, canSend: Bool,
+                             busy: Bool = false, symbol: String = "arrow.up", label: String = "Send",
+                             action: @escaping () -> Void) -> some View {
+        let submit = { model.openByClick(); action() }
+        return HStack(alignment: .bottom, spacing: 8) {
+            if Theme.isTerminal {
+                Text("›").font(Theme.Font.code.weight(.bold)).foregroundStyle(Theme.accent).padding(.bottom, 5)
             }
-            if let last = cloud.selectedMessages.last {
-                HStack(spacing: 4) {
-                    Image(systemName: "arrow.turn.down.right").font(.system(size: 8, weight: .bold))
-                    Text("You: \(last.text.oneLine(max: 80))").lineLimit(1)
-                    Text(last.sentAt.formatted(.relative(presentation: .named)))
+            TextField(placeholder, text: text, axis: .vertical)
+                .textFieldStyle(.plain).font(Theme.isTerminal ? Theme.Font.code : .system(size: 12)).lineLimit(1...3)
+                .focused($focused).accessibilityIdentifier(id)
+                .onSubmit(submit)
+                .padding(.vertical, 5)
+            Button(action: submit) {
+                Group {
+                    if busy { ProgressView().controlSize(.mini) } else { Image(systemName: symbol).font(.system(size: 11, weight: .bold)) }
                 }
-                .font(.system(size: 9.5)).foregroundStyle(Theme.inkTertiary)
-                .help(last.text)
-                .accessibilityIdentifier("cloud.lastSent")
+                .foregroundStyle(canSend ? Theme.background : Theme.accent.opacity(0.6))
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(canSend ? Theme.accent : Theme.accent.opacity(0.14)))
+                .contentShape(Circle())
             }
-        }.font(Theme.Font.caption)
+            .buttonStyle(PressableStyle()).disabled(!canSend || busy)
+            .help(label).accessibilityLabel(label).accessibilityIdentifier(sendID)
+        }
+        .padding(.leading, 2)
     }
 
-    private var cloudLinkField: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "link").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.accent)
-            TextField("Paste a claude.ai/code session link", text: $cloud.linkDraft)
-                .textFieldStyle(.plain).font(Theme.isTerminal ? Theme.Font.code : Theme.Font.body)
-                .focused($focused).accessibilityIdentifier("cloud.link")
-                .onSubmit { addLink() }
-            Button(action: addLink) { Label("Add", systemImage: "plus") }
-                .buttonStyle(PillButtonStyle(prominent: true))
-                .disabled(CloudAgents.sessionID(in: cloud.linkDraft) == nil)
-                .accessibilityIdentifier("cloud.addLink")
-        }.font(Theme.Font.caption)
-    }
-
-    private func addLink() {
-        model.openByClick()
-        if cloud.addFromDraft() { addingLink = false }
-    }
-
-    private func sendCloud() { model.openByClick(); cloud.send() }
-    private func send() { model.openByClick(); chats.send() }
-    private func start() { model.openByClick(); launcher.launch() }
+    private func short(_ title: String) -> String { title.count > 34 ? String(title.prefix(33)) + "…" : title }
 }

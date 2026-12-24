@@ -325,9 +325,35 @@ final class UIFlowTests: XCTestCase {
         screenshot.name = "Black settings in light macOS appearance"; screenshot.lifetime = .keepAlways; add(screenshot)
     }
 
+    /// Picks where the AI tab's prompt goes.
+    func chooseDestination(_ title: String, in element: XCUIElement) {
+        let menu = element.descendants(matching: .any).matching(identifier: "agent.destination").firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 5)); menu.click()
+        let item = app.menuItems[title]
+        XCTAssertTrue(item.waitForExistence(timeout: 5)); item.click()
+    }
+
+    func testClaudeTaskAnswersInTheTabAndTakesAFollowUp() {
+        window.buttons["tab.ai"].click()
+        chooseDestination("New Claude task", in: window)
+        let task = window.descendants(matching: .any).matching(identifier: "agent.prompt").firstMatch
+        XCTAssertTrue(task.waitForExistence(timeout: 5)); task.click()
+        task.typeText("Explain this project")
+        window.buttons["agent.start"].click()
+        XCTAssertTrue(text("Simulated answer to: Explain this project").waitForExistence(timeout: 8))
+        // The box now continues that session.
+        let followUp = window.descendants(matching: .any).matching(identifier: "session.prompt").firstMatch
+        XCTAssertTrue(followUp.waitForExistence(timeout: 5)); followUp.click()
+        followUp.typeText("And the tests?")
+        window.buttons["session.send"].click()
+        XCTAssertTrue(text("Simulated answer to: And the tests?").waitForExistence(timeout: 8))
+        let screenshot = XCTAttachment(screenshot: window.screenshot())
+        screenshot.name = "AI tab conversation"; screenshot.lifetime = .keepAlways; add(screenshot)
+    }
+
     func testAgentPromptSurvivesTabSwitchAndStartsOnlyWhenSubmitted() {
         window.buttons["tab.ai"].click()
-        window.radioGroups["agent.destination"].radioButtons["New task"].click()
+        chooseDestination("New Codex task", in: window)
         let prompt = window.descendants(matching: .any).matching(identifier: "agent.prompt").firstMatch
         XCTAssertTrue(prompt.waitForExistence(timeout: 5)); prompt.click()
         prompt.typeText("Explain this project without changes")
@@ -340,14 +366,11 @@ final class UIFlowTests: XCTestCase {
 
     func testExistingChatComposerTargetsAnotherChatAndKeepsDraftAcrossTabs() {
         window.buttons["tab.ai"].click()
-        let picker = window.popUpButtons["chat.choice"]
-        XCTAssertTrue(picker.waitForExistence(timeout: 5)); picker.click()
-        app.menuItems["Other project"].click()
+        chooseDestination("Other project", in: window)
         let prompt = window.descendants(matching: .any).matching(identifier: "chat.prompt").firstMatch
         prompt.click(); prompt.typeText("Review the changes")
         window.buttons["tab.home"].click(); window.buttons["tab.ai"].click()
         XCTAssertEqual(prompt.value as? String, "Review the changes")
-        XCTAssertEqual(picker.value as? String, "Other project")
         window.buttons["chat.send"].click()
         XCTAssertTrue(text("Sent to Other project").waitForExistence(timeout: 5))
         XCTAssertEqual(prompt.value as? String, "")
@@ -357,7 +380,7 @@ final class UIFlowTests: XCTestCase {
         window.buttons["Show notch"].click()
         let notch = app.dialogs["Cove Test Notch"]
         notch.buttons["tab.ai"].click()
-        notch.radioGroups["agent.destination"].radioButtons["New task"].click()
+        chooseDestination("New Claude task", in: notch)
         let prompt = notch.descendants(matching: .any).matching(identifier: "agent.prompt").firstMatch
         XCTAssertTrue(prompt.waitForExistence(timeout: 5)); prompt.click(); prompt.typeText("Review this code")
         XCTAssertEqual(prompt.value as? String, "Review this code")

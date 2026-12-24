@@ -42,6 +42,8 @@ final class UIFeed: URLProtocol {
     override func stopLoading() {}
 }
 
+final class FakePromptRun: PromptRun { func cancel() {} }
+
 struct UIHostView: View {
     @ObservedObject var model: IslandModel
     var showNotch: () -> Void
@@ -115,6 +117,16 @@ struct UIHostView: View {
         model.agentLauncher.openCommand = { url, completion in
             try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
             completion(nil)
+        }
+        model.sessionPrompts.resolveExecutable = { URL(fileURLWithPath: "/usr/bin/true") }
+        model.sessionPrompts.openSessions = { _ in [] }
+        model.sessionPrompts.startRun = { _, _, _, prompt, onEvent, onExit in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                onEvent(.text("Simulated answer to: \(prompt)"))
+                onEvent(.result(text: "Simulated answer to: \(prompt)", sessionID: nil, isError: false, denied: []))
+                onExit(0, "")
+            }
+            return FakePromptRun()
         }
         model.applyConfig = { [weak self] config in
             guard let self else { return }

@@ -905,6 +905,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                              link: URL(string: "https://claude.ai/code")!, headSHA: "abc123", draft: false,
                              state: .open, createdAt: Date().addingTimeInterval(-1800), updatedAt: Date())
             model.cloudUpdate(pr, phase: arg == "failed" ? .ciFailed : .ready, announce: true)
+        case "prompt":
+            // Types a follow-up into the AI tab's box and sends it to the selected session.
+            if let activity = model.selectedAIActivity { model.selectAIActivity(activity) }
+            model.sessionPrompts.prompt = "Good. Now add a test for it and run the suite"
+            model.sendToSelectedSession()
         case "future-class":
             model.setNowPlaying(nil)
             model.config.calendar = true
