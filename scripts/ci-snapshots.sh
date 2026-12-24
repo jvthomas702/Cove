@@ -24,7 +24,7 @@ WIDTH="$(echo "$BOUNDS" | awk -F', ' '{print $3}')"
 echo "screen width: $WIDTH"
 island() { screencapture -x -R "$((WIDTH / 2 - 380)),0,760,340" "$OUT/$1.png"; echo "snap $1"; }
 # The AI tab is taller than the others.
-tall() { screencapture -x -R "$((WIDTH / 2 - 380)),0,760,440" "$OUT/$1.png"; echo "snap $1"; }
+tall() { screencapture -x -R "$((WIDTH / 2 - 380)),0,760,540" "$OUT/$1.png"; echo "snap $1"; }
 full() { screencapture -x "$OUT/$1.png"; echo "snap $1"; }
 post() { curl -s -m 3 -X POST -H 'Content-Type: application/json' --data-binary "$2" "$API$1" >/dev/null; }
 debug() { curl -s -m 3 -X POST "$API/debug/$1" >/dev/null; }
@@ -161,7 +161,7 @@ SH
   post /hook/claude "{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"$SID\",\"cwd\":\"/tmp\",\"prompt\":\"Add a confusion-matrix plot to eval.py and save it under figures\"}"
   post /hook/claude "{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"$SID\",\"cwd\":\"/tmp\",\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"/tmp/eval.py\"}}"
   post /hook/claude "{\"hook_event_name\":\"Stop\",\"session_id\":\"$SID\",\"cwd\":\"/tmp\",\"last_assistant_message\":\"Added plot_confusion_matrix() and saved figures/confusion.png.\"}"
-  sleep 1; tall 12i-ai-conversation
+  debug session/$SID; sleep 1; tall 12i-ai-conversation
   debug prompt; sleep 2; tall 12j-ai-answering
   sleep 4; tall 12k-ai-answered
   check "the prompt reached claude on stdin" "grep -q 'add a test for it' /tmp/cove-ci-claude-prompt"
