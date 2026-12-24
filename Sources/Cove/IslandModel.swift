@@ -251,7 +251,7 @@ final class IslandModel: ObservableObject {
         astra.onResult = { [weak self] result in
             self?.show(Banner(title: result == .requested ? "Calling your Dot" : "ChatGPT Dot",
                               body: result.message, style: .info, icon: .symbol("phone.fill", Palette.green),
-                              duration: 6, logged: false, source: "Hey Astra"))
+                              duration: 6, logged: false, source: "ChatGPT Dot"))
         }
         codexChats.onState = { [weak self] chat, status in
             guard let self else { return }
@@ -261,6 +261,8 @@ final class IslandModel: ObservableObject {
                     self.agentStarted(id: id, agent: .codex, title: chat.title, detail: status.phase, ownerApp: "com.openai.codex")
                 }
                 self.agentAttention(id: id, agent: .codex, title: chat.title, message: status.phase + ". Open this chat in Codex.")
+            } else if status.checkingPermission {
+                self.codexReview(id: id, title: chat.title)
             } else if status.type == "active" {
                 self.agentStarted(id: id, agent: .codex, title: chat.title, detail: "Codex is working", ownerApp: "com.openai.codex")
             } else if self.activity(id)?.isLive == true {
@@ -273,7 +275,8 @@ final class IslandModel: ObservableObject {
         }
         codexChats.onDisconnect = { [weak self] in
             guard let self else { return }
-            for a in self.activities where a.id.hasPrefix("codex:") && a.state == .attention {
+            for a in self.activities where a.id.hasPrefix("codex:") &&
+                (a.state == .attention || a.phase == CodexChatStatus.reviewPhase) {
                 self.agentUpdate(id: a.id, agent: .codex, title: a.title, detail: "Connection unavailable — check Codex", phase: "Status unavailable")
             }
         }
@@ -1200,6 +1203,12 @@ final class IslandModel: ObservableObject {
 
     // MARK: - Generic events (POST /event, cove-notify, cove-run)
 
+    private func codexReview(id: String, title: String) {
+        agentUpdate(id: id, agent: .codex, title: title,
+                    detail: "Codex is checking permissions. Any approval prompt will appear in Codex.",
+                    phase: CodexChatStatus.reviewPhase)
+    }
+
     func ingest(_ e: CoveEvent) {
         let kind = (e.kind ?? "info").lowercased()
         // Desktop runtime state supersedes early hooks and duplicate completion notifiers.
@@ -1241,6 +1250,12 @@ final class IslandModel: ObservableObject {
             }
         case "attention", "waiting", "input":
             if let id = e.id {
+                // Installed versions of cove-codex-live.py send PermissionRequest
+                // before automatic review. Do not turn that into a sticky alert.
+                if agent == .codex, id.hasPrefix("codex:"), e.phase == "Waiting for approval" {
+                    codexReview(id: id, title: e.title)
+                    return
+                }
                 agentAttention(id: id, agent: agent, title: e.title, message: body)
             } else {
                 show(Banner(title: e.title, body: body, style: .attention, icon: .symbol("exclamationmark.bubble.fill", Palette.amber), sticky: e.sticky ?? true))

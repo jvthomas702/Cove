@@ -514,8 +514,8 @@ private struct DotSettings: View {
 
     var body: some View {
         SettingsGroup(title: "ChatGPT Dot",
-                      footer: "Say “Hey Astra”, wait for the call to connect, then ask your question. ChatGPT handles call audio and your Dot’s tools. Hang up in ChatGPT.") {
-            ToggleRow(title: "Listen for “Hey Astra”",
+                      footer: "Say either phrase and pause. Once your Dot connects, try “Check my inbox and draft a reply for review.” Dot uses the apps and Mac access you allow in ChatGPT. Hang up there.") {
+            ToggleRow(title: "Listen for “Hey Astra” or “Hey Dot”",
                       detail: "Keeps the microphone on for local wake detection. Cove doesn’t save audio or send a transcript.",
                       isOn: controller.binding(\.heyAstra))
                 .accessibilityIdentifier("astra.enabled")
@@ -543,6 +543,7 @@ private struct DotSettings: View {
             }
             if let result = astra.lastResult {
                 Text(result.message).font(.caption).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("astra.result")
             }
         }
     }

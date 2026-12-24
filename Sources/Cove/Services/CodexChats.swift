@@ -50,8 +50,12 @@ struct CodexChatStatus: Equatable {
         self.type = type
         flags = object["activeFlags"] as? [String] ?? []
     }
-    var needsYou: Bool { type == "active" && flags.contains(where: { ["waitingOnApproval", "waitingOnUserInput"].contains($0) }) }
-    var phase: String { flags.contains("waitingOnUserInput") ? "Waiting for your answer" : needsYou ? "Waiting for approval" : "Working" }
+    // An approval may be handled entirely by Codex's automatic reviewer. Only a
+    // user-input request tells us the person at the keyboard has to respond.
+    var needsYou: Bool { type == "active" && flags.contains("waitingOnUserInput") }
+    var checkingPermission: Bool { type == "active" && !needsYou && flags.contains("waitingOnApproval") }
+    static let reviewPhase = "Checking permissions"
+    var phase: String { needsYou ? "Waiting for your answer" : checkingPermission ? Self.reviewPhase : "Working" }
 }
 
 @MainActor final class CodexChats: ObservableObject {
@@ -117,7 +121,7 @@ struct CodexChatStatus: Equatable {
         states[id] = state
         if state.needsYou {
             let start = waits[id] ?? now; waits[id] = start
-            // Automatic approval may briefly enter a waiting state. Require a sustained wait.
+            // Avoid ringing for a question already answered in the desktop app.
             guard now.timeIntervalSince(start) >= 1.5 else { return }
         } else { waits[id] = nil }
         guard delivered[id] != state else { return }

@@ -3,11 +3,13 @@ import XCTest
 
 final class DotRoutingTests: XCTestCase {
     func testOnlyRecentWholeWakeWordsTrigger() {
-        for phrase in ["Hey Astra", "HEY, ASTRA!", "Hey  Astra?", "a previous sentence. Hey Astra"] {
+        for phrase in ["Hey Astra", "HEY, ASTRA!", "Hey  Astra?", "a previous sentence. Hey Astra",
+                       "Hey Dot", "HEY, DOT!", "Hey—Dot", "something else. hey dot."] {
             XCTAssertTrue(AstraPhrase.matches(phrase), phrase)
         }
         for phrase in ["Astra", "they astra", "Hey Astral", "Hey Ashley", "hey a star",
-                       "Hey Astra was yesterday", "Hey", "Astra Hey", "Hey Siri", "Hey Astro"] {
+                       "Hey Astra was yesterday", "Hey", "Astra Hey", "Hey Siri", "Hey Astro",
+                       "Dot", "they dot", "Hey Dottie", "Hey dots", "Hey Dot com", "Hey Doc"] {
             XCTAssertFalse(AstraPhrase.matches(phrase), phrase)
         }
     }

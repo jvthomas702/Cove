@@ -4,7 +4,7 @@ import Combine
 enum AstraPhrase {
     // Apple's partial results accumulate across utterances. Only match the newest words.
     static func matches(_ text: String) -> Bool {
-        text.range(of: #"(?i)\bhey[\s,–—-]+astra[\s.!?,]*$"#, options: .regularExpression) != nil
+        text.range(of: #"(?i)\bhey[\s,–—-]+(?:astra|dot)[\s.!?,]*$"#, options: .regularExpression) != nil
     }
 }
 
@@ -29,7 +29,7 @@ final class Astra: ObservableObject {
             switch self {
             case .off: return "Hands-free listening is off"
             case .authorizing: return "Waiting for microphone and speech access"
-            case .listening: return "Listening for “Hey Astra” on this Mac"
+            case .listening: return "Listening for “Hey Astra” or “Hey Dot” on this Mac"
             case .paused: return "Paused while the Mac or microphone is busy"
             case .opening: return "Opening your Dot…"
             case .waiting: return "Waiting for the microphone"

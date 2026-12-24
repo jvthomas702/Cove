@@ -136,7 +136,7 @@ struct CoveConfig: Codable {
     var agentRecap: Bool = true
     /// Hold fn (🌐) to talk to Claude: Cove listens, asks Claude Code, and shows the answer in the island.
     var voiceAssistant: Bool = true
-    /// Listen locally for "Hey Astra" to start a call with the user's ChatGPT Dot.
+    /// Listen locally for "Hey Astra" or "Hey Dot" to start a call with the user's ChatGPT Dot.
     var heyAstra: Bool = false
     /// The folder Claude works in for spoken requests (nil = your home folder).
     var voiceFolder: String? = nil

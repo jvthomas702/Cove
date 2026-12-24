@@ -611,7 +611,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         monitor.onChange = { [weak self] use in
             self?.model.setMediaUse(use)
             // Only process-level readings can distinguish our own listener from another app.
-            if #available(macOS 14.2, *) { self?.model.astra.setMicrophoneBusy(use.microphone) }
+            if #available(macOS 14.2, *) { self?.model.astra.setMicrophoneBusy(use.blocksWakeListener) }
         }
         monitor.start()
         mediaUse = monitor
@@ -762,7 +762,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         astraStatus = NSMenuItem(title: model.astra.state.label, action: nil, keyEquivalent: "")
         menu.addItem(astraStatus)
-        astraItem = addItem(to: menu, "Listen for “Hey Astra”", #selector(toggleAstra))
+        astraItem = addItem(to: menu, "Listen for “Hey Astra” or “Hey Dot”", #selector(toggleAstra))
         astraItem.state = model.config.heyAstra ? .on : .off
         addItem(to: menu, "Call my Dot", #selector(callDot))
         menu.addItem(.separator())

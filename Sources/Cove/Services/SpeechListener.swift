@@ -14,7 +14,7 @@ final class SpeechListener {
             case .speechDenied: return "Cove can't use speech recognition. Allow it in System Settings → Privacy & Security → Speech Recognition."
             case .unavailable: return "Speech recognition isn't available right now."
             case .noInput: return "No microphone found."
-            case .localRecognitionUnavailable: return "Hey Astra needs on-device English speech recognition on this Mac."
+            case .localRecognitionUnavailable: return "Hands-free calling needs on-device English speech recognition on this Mac."
             }
         }
     }
@@ -51,7 +51,7 @@ final class SpeechListener {
     }
 
     func startWakeDetection() throws {
-        try start(contextualStrings: ["Hey Astra", "Astra"], wakeOnly: true)
+        try start(contextualStrings: ["Hey Astra", "Hey Dot", "Astra", "Dot"], wakeOnly: true)
     }
 
     private func start(contextualStrings: [String], wakeOnly: Bool) throws {
@@ -180,7 +180,7 @@ final class SpeechListener {
                 // Only the wake signal crosses to the main actor. Never retain ambient speech in transcript.
                 let heard = result.map { AstraPhrase.matches($0.bestTranscription.formattedString) } ?? false
                 if heard || result?.isFinal == true || error != nil {
-                    forward(heard ? "Hey Astra" : nil, result?.isFinal ?? false, error != nil)
+                    forward(heard ? "wake" : nil, result?.isFinal ?? false, error != nil)
                 }
             } else {
                 forward(result?.bestTranscription.formattedString, result?.isFinal ?? false, error != nil)
