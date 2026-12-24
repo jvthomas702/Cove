@@ -23,6 +23,8 @@ BOUNDS="$(osascript -e 'tell application "Finder" to get bounds of window of des
 WIDTH="$(echo "$BOUNDS" | awk -F', ' '{print $3}')"
 echo "screen width: $WIDTH"
 island() { screencapture -x -R "$((WIDTH / 2 - 380)),0,760,340" "$OUT/$1.png"; echo "snap $1"; }
+# The AI tab is taller than the others.
+tall() { screencapture -x -R "$((WIDTH / 2 - 380)),0,760,540" "$OUT/$1.png"; echo "snap $1"; }
 full() { screencapture -x "$OUT/$1.png"; echo "snap $1"; }
 post() { curl -s -m 3 -X POST -H 'Content-Type: application/json' --data-binary "$2" "$API$1" >/dev/null; }
 debug() { curl -s -m 3 -X POST "$API/debug/$1" >/dev/null; }
@@ -140,16 +142,42 @@ ls -la "$HOME/Desktop" | head
 sleep 1.2; island 11-screenshot-banner
 check "screenshot reached the shelf" "defaults read app.cove.island shelf 2>/dev/null | grep -q 'Screenshot 2026-10-12'"
 debug expand/shelf; sleep 1; island 12-shelf
-debug expand/ai; sleep 1; island 12b-ai
+debug expand/ai; sleep 1; tall 12b-ai
+
+# Prompting a session from the AI tab, end to end, against a stand-in `claude` that streams an answer.
+if [ ! -e "$HOME/.local/bin/claude" ]; then
+  mkdir -p "$HOME/.local/bin"
+  cat > "$HOME/.local/bin/claude" <<'SH'
+#!/bin/bash
+if [ "$1" = agents ]; then echo '[]'; exit 0; fi
+printf '%s\n' "$@" > /tmp/cove-ci-claude-args
+cat > /tmp/cove-ci-claude-prompt
+echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Added `testConfusionMatrix`"}}}'
+sleep 3
+echo '{"type":"result","subtype":"success","is_error":false,"result":"Added `testConfusionMatrix` in **test_eval.py**. All 15 tests pass.","session_id":"x"}'
+SH
+  chmod +x "$HOME/.local/bin/claude"
+  SID=4f1c2b9e-7d3a-4c55-9e0b-2a6f8d1c3e77
+  post /hook/claude "{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"$SID\",\"cwd\":\"/tmp\",\"prompt\":\"Add a confusion-matrix plot to eval.py and save it under figures\"}"
+  post /hook/claude "{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"$SID\",\"cwd\":\"/tmp\",\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"/tmp/eval.py\"}}"
+  post /hook/claude "{\"hook_event_name\":\"Stop\",\"session_id\":\"$SID\",\"cwd\":\"/tmp\",\"last_assistant_message\":\"Added plot_confusion_matrix() and saved figures/confusion.png.\"}"
+  debug session/$SID; sleep 1; tall 12i-ai-conversation
+  debug prompt; sleep 2; tall 12j-ai-answering
+  sleep 4; tall 12k-ai-answered
+  check "the prompt reached claude on stdin" "grep -q 'add a test for it' /tmp/cove-ci-claude-prompt"
+  check "the prompt continued the same session" "grep -A1 -- '--resume' /tmp/cove-ci-claude-args | grep -q $SID"
+  post /event "{\"id\":\"claude:$SID\",\"title\":\"x\",\"kind\":\"clear\"}"
+  rm -f "$HOME/.local/bin/claude"
+fi
 debug sports/collegeFootball; debug expand/sports; sleep 6; island 12c-sports
 for look in outline glow tinted; do
-  debug buttons/$look; debug expand/ai; sleep 1; island 12g-buttons-$look-ai
+  debug buttons/$look; debug expand/ai; sleep 1; tall 12g-buttons-$look-ai
   debug expand/home; sleep 1; island 12h-buttons-$look-home
 done
 debug buttons/outline
 debug theme/terminal; sleep 0.5
 debug expand/home; sleep 1; island 12d-terminal-home
-debug expand/ai; sleep 1; island 12e-terminal-ai
+debug expand/ai; sleep 1; tall 12e-terminal-ai
 debug expand/sports; sleep 1; island 12f-terminal-sports
 debug theme/darkMatte; sleep 0.5
 debug collapse; sleep 1

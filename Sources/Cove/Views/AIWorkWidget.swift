@@ -4,6 +4,13 @@ import SwiftUI
 /// Selected session: companion and observed steps on the left, live detail on the right.
 struct AIWorkWidget: View {
     @ObservedObject var model: IslandModel
+    @ObservedObject var prompts: SessionPrompter
+
+    init(model: IslandModel) {
+        self.model = model
+        self.prompts = model.sessionPrompts
+    }
+
     private var current: Activity? { model.selectedAIActivity }
 
     var body: some View {
@@ -50,28 +57,31 @@ struct AIWorkWidget: View {
                                 .accessibilityIdentifier("ai.tokens")
                         }
                         Divider().overlay(Theme.hairline)
-                        ScrollView {
+                        if prompts.conversations[activity.id]?.isEmpty == false || prompts.queued[activity.id] != nil {
+                            SessionConversation(model: model, prompts: prompts, activity: activity)
+                        } else { ScrollView {
                             Text(activity.detail.isEmpty ? "Waiting for the next activity update" : activity.detail)
                                 .font(activity.agent == .claude || activity.agent == .codex ? Theme.Font.code : Theme.Font.body)
                                 .foregroundStyle(Theme.inkSecondary)
                                 .textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .topLeading)
-                        }.accessibilityIdentifier("ai.detail")
+                        }.accessibilityIdentifier("ai.detail") }
                         HStack(spacing: 6) {
-                            let cloudSession = model.cloudSessionID(for: activity)
-                            Button(cloudSession == nil ? "Open \(activity.agent.displayName)" : "Open on claude.ai") { model.open(activity) }
-                                .buttonStyle(PillButtonStyle())
-                                .accessibilityIdentifier("ai.open")
-                            if cloudSession != nil {
-                                Button { model.messageCloudSession(for: activity) } label: { Label("Message", systemImage: "bubble.left") }
+                            if prompts.isRunning(activity.id) {
+                                Button { prompts.stop(activity.id) } label: { Label("Stop", systemImage: "stop.fill") }
                                     .buttonStyle(PillButtonStyle())
-                                    .help("Send this cloud session a follow-up from the composer below")
-                                    .accessibilityIdentifier("ai.message")
+                                    .help("Stop this turn")
+                                    .accessibilityIdentifier("ai.stop")
+                            } else {
+                                Button(openTitle(activity)) { model.open(activity) }
+                                    .buttonStyle(PillButtonStyle())
+                                    .accessibilityIdentifier("ai.open")
                             }
                             if !activity.detail.isEmpty {
                                 IconButton(systemImage: "doc.on.doc", size: 10, hit: 24) {
                                     NSPasteboard.general.clearContents()
-                                    NSPasteboard.general.setString(activity.detail, forType: .string)
+                                    let answer = prompts.conversations[activity.id]?.last { $0.role == .agent }?.text
+                                    NSPasteboard.general.setString(answer ?? activity.detail, forType: .string)
                                 }
                                 .help("Copy this update").accessibilityLabel("Copy update").accessibilityIdentifier("ai.copy")
                             }
@@ -91,7 +101,7 @@ struct AIWorkWidget: View {
                     if model.config.buddy { Buddy(mood: .sleepy, size: 54, animating: false) }
                     VStack(alignment: .leading, spacing: 8) {
                         Text(emptyTitle).font(Theme.Font.title)
-                        Text(model.aiActivities.isEmpty ? "Connect a coding agent or chat app to follow its work here." : "Show all sources and tasks to see your other sessions.")
+                        Text(model.aiActivities.isEmpty ? "Type a task below, or connect an agent or chat app to follow its work." : "Show all sources and tasks to see your other sessions.")
                             .font(Theme.Font.body).foregroundStyle(Theme.inkSecondary)
                         if model.aiActivities.isEmpty {
                             Text(model.desktopAITrackingStatus).font(Theme.Font.caption).foregroundStyle(Theme.inkTertiary)
@@ -118,6 +128,11 @@ struct AIWorkWidget: View {
         activity.state == .failed ? Palette.red : activity.state == .attention ? Palette.amber : Theme.accent
     }
 
+    private func openTitle(_ activity: Activity) -> String {
+        if model.cloudSessionID(for: activity) != nil { return "Open on claude.ai" }
+        return prompts.isOwned(activity.id) ? "Continue in Terminal" : "Open \(activity.agent.displayName)"
+    }
+
     private var emptyTitle: String {
         if model.aiActivities.isEmpty { return "Ready for your next task" }
         if let source = model.aiUsageSourceFilter { return "No recent \(source.title.lowercased()) tasks" }
@@ -129,8 +144,15 @@ struct AIWorkWidget: View {
 /// session below. A strip instead of a side column leaves the session the full width.
 struct AIWorkOverview: View {
     @ObservedObject var model: IslandModel
+    @ObservedObject var prompts: SessionPrompter
     @Namespace private var filterPill
     private var visible: [Activity] { model.filteredAIActivities }
+
+    init(model: IslandModel) {
+        self.model = model
+        self.prompts = model.sessionPrompts
+    }
+
     private var selectedID: String? { model.selectedAIActivity?.id }
 
     var body: some View {
@@ -161,7 +183,7 @@ struct AIWorkOverview: View {
                             HStack(spacing: 6) {
                                 AIAgentAvatar(activity: activity, showBuddy: model.config.buddy, size: 20)
                                 // The task, not just the agent: three Claude Code sessions shouldn't read alike.
-                                Text(activity.title).font(Theme.Font.caption.weight(.semibold))
+                                Text(model.sessionTitle(activity)).font(Theme.Font.caption.weight(.semibold))
                                     .foregroundStyle(Theme.ink).lineLimit(1).frame(maxWidth: 120, alignment: .leading)
                                 Circle().fill(statusColor(activity)).frame(width: 5, height: 5)
                             }

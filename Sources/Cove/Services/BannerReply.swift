@@ -47,6 +47,19 @@ enum ResumeCommand {
     /// A self-deleting `.command` script for Terminal (same approach as starting a new task).
     static func prepare(_ target: ResumeTarget, text: String, executable: URL) throws -> URL {
         let reply = try validate(text)
+        return try script(target, executable: executable) { shellLine(target, text: reply, executable: executable) }
+    }
+
+    /// Opens the session in Terminal without sending anything.
+    static func prepareOpen(_ target: ResumeTarget, executable: URL) throws -> URL {
+        let q = AgentLauncher.quote
+        let resume = target.agent == .claude ? "--resume" : "resume"
+        return try script(target, executable: executable) {
+            "cd -- \(q(target.cwd)) && exec \(q(executable.path)) \(resume) \(q(target.sessionID))"
+        }
+    }
+
+    private static func script(_ target: ResumeTarget, executable: URL, line: () -> String) throws -> URL {
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: target.cwd, isDirectory: &isDirectory), isDirectory.boolValue else {
             throw AgentLauncher.LaunchError.message("The project folder is gone.")
@@ -54,8 +67,6 @@ enum ResumeCommand {
         guard FileManager.default.isExecutableFile(atPath: executable.path) else {
             throw AgentLauncher.LaunchError.message("Install \(target.agent.rawValue) and sign in from Terminal first.")
         }
-        return try AgentLauncher.writeScript(named: "Reply to agent.command") { _ in
-            shellLine(target, text: reply, executable: executable)
-        }
+        return try AgentLauncher.writeScript(named: "Reply to agent.command") { _ in line() }
     }
 }
