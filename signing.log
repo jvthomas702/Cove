@@ -1,0 +1,37 @@
+identities (all):
+
+Policy: Code Signing
+  Matching identities
+  1) 1F8197AF37FD0F88E9AB86692821AE53C6E62D82 "Cove Local Signing" (CSSMERR_TP_NOT_TRUSTED)
+     1 identities found
+
+  Valid identities only
+     0 valid identities found
+/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/tmp.D39FiavwqK/ls-copy: replacing existing signature
+Identifier=ls-copy
+Authority=Cove Local Signing
+TeamIdentifier=not set
+signing identity self-test ok
+imported: Cove Release Signing Test
+/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/tmp.XrmDiKVXo1/one.app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Installer.xpc/Contents/MacOS/Installer: replacing existing signature
+/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/tmp.XrmDiKVXo1/one.app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Downloader.xpc/Contents/MacOS/Downloader: replacing existing signature
+/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/tmp.XrmDiKVXo1/one.app/Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app/Contents/MacOS/Updater: replacing existing signature
+/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/tmp.XrmDiKVXo1/one.app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Downloader.xpc: replacing existing signature
+/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/tmp.XrmDiKVXo1/one.app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Installer.xpc: replacing existing signature
+/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/tmp.XrmDiKVXo1/one.app/Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate: replacing existing signature
+/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/tmp.XrmDiKVXo1/one.app/Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app: replacing existing signature
+/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/tmp.XrmDiKVXo1/one.app/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle: replacing existing signature
+/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/tmp.XrmDiKVXo1/one.app/Contents/Frameworks/Sparkle.framework: replacing existing signature
+/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/tmp.XrmDiKVXo1/one.app: replacing existing signature
+/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/tmp.XrmDiKVXo1/two.app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Installer.xpc/Contents/MacOS/Installer: replacing existing signature
+/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/tmp.XrmDiKVXo1/two.app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Downloader.xpc/Contents/MacOS/Downloader: replacing existing signature
+/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/tmp.XrmDiKVXo1/two.app/Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app/Contents/MacOS/Updater: replacing existing signature
+/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/tmp.XrmDiKVXo1/two.app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Downloader.xpc: replacing existing signature
+/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/tmp.XrmDiKVXo1/two.app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Installer.xpc: replacing existing signature
+/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/tmp.XrmDiKVXo1/two.app/Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate: replacing existing signature
+/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/tmp.XrmDiKVXo1/two.app/Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app: replacing existing signature
+/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/tmp.XrmDiKVXo1/two.app/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle: replacing existing signature
+/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/tmp.XrmDiKVXo1/two.app/Contents/Frameworks/Sparkle.framework: replacing existing signature
+/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/tmp.XrmDiKVXo1/two.app: replacing existing signature
+designated => identifier "app.cove.island" and certificate leaf = H"4b83500f2f911fe5000b8de96f40756a305ef1f3"
+release signing self-test ok: two builds share one designated requirement
