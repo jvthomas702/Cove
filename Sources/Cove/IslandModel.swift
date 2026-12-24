@@ -186,6 +186,11 @@ final class IslandModel: ObservableObject {
     private let timerStore: QuickTimerStore
     private var pruneTimer: Timer?
     private var hoverWork: DispatchWorkItem?
+    /// The pointer is resting on the closed island and it's about to open: the pill swells a little so
+    /// you can see it noticed you, then blooms open once `hoverDelay` has passed.
+    @Published private(set) var hoverPeek = false
+    /// How much the closed pill grows while it waits to open.
+    static let peekGrowth = CGSize(width: 16, height: 4)
     private var isHovering = false
     private var menuTrackingDepth = 0
     private var suppressHoverUntilExit = false
@@ -296,7 +301,7 @@ final class IslandModel: ObservableObject {
         case .expanded:
             // Narrow and short, like the iPhone island opened: just wide enough for the tabs and buttons.
             let width = min(max(n.width + 440, 620), availableIslandWidth)
-            if tab == .home { return CGSize(width: width, height: n.height + 150) }
+            if tab == .home { return CGSize(width: width, height: n.height + 162) }
             if tab == .ai { return CGSize(width: width, height: n.height + 346 + Self.usageHeight + 8 + (showsRecap ? Self.recapHeight + 8 : 0)) }
             if tab == .sports { return CGSize(width: width, height: n.height + 280) }
             if tab == .shelf, filesMode == .browse { return CGSize(width: width, height: n.height + 280) }
@@ -312,7 +317,7 @@ final class IslandModel: ObservableObject {
         case .approval:
             // Grows with the preview (a one-line command vs. an 8-line diff).
             let lines = CGFloat(max(approvals.first?.preview.lines.count ?? 1, 1))
-            return CGSize(width: max(n.width + 320, 500), height: n.height + min(124 + lines * 16, 250))
+            return CGSize(width: max(n.width + 320, 500), height: n.height + min(138 + lines * 16, 264))
         }
     }
 
@@ -420,7 +425,11 @@ final class IslandModel: ObservableObject {
         else if compactItem != nil { next = .compact }
         else { next = .idle }
         if next != presentation { presentation = next }
-        let newSize = self.size(for: next)
+        var newSize = self.size(for: next)
+        if hoverPeek, next == .idle || next == .compact {
+            newSize.width += Self.peekGrowth.width
+            newSize.height += Self.peekGrowth.height
+        }
         if newSize != currentSize { currentSize = newSize }
     }
 
@@ -448,16 +457,26 @@ final class IslandModel: ObservableObject {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.hoverWork = nil
-                    if self.isHovering { self.setExpanded(true) }
+                    if self.isHovering { self.setExpanded(true) } else { self.setPeek(false) }
                 }
             }
             hoverWork = work
+            setPeek(true)
             DispatchQueue.main.asyncAfter(deadline: .now() + max(config.hoverDelay, 0.20), execute: work)
         } else if changed {
             suppressHoverUntilExit = false
+            setPeek(false)
             if !replyEngaged { releaseBanner() }
             scheduleCollapse(after: 0.65)
         }
+    }
+
+    private func setPeek(_ value: Bool) {
+        // Reduce Motion: no swelling, it just opens when the time is up.
+        let next = value && !Theme.reduceMotion
+        guard next != hoverPeek else { return }
+        hoverPeek = next
+        recompute()
     }
 
     private func scheduleCollapse(after delay: TimeInterval) {
@@ -479,12 +498,15 @@ final class IslandModel: ObservableObject {
         menuTrackingDepth = tracking ? menuTrackingDepth + 1 : max(0, menuTrackingDepth - 1)
         hoverWork?.cancel()
         hoverWork = nil
+        setPeek(false)
         if menuTrackingDepth == 0, !isHovering { scheduleCollapse(after: 0.65) }
     }
 
     func setExpanded(_ value: Bool) {
         if !value { isPinnedOpen = false }
-        guard value != expanded else { return }
+        let hadPeek = hoverPeek
+        hoverPeek = false
+        guard value != expanded else { if hadPeek { recompute() }; return }
         expanded = value
         // Closed on purpose (a click) while the pointer is still over it: don't re-open until it leaves.
         if !value && isHovering { suppressHoverUntilExit = true }

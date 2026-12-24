@@ -38,7 +38,7 @@ struct ExpandedView: View {
             HStack(spacing: 6) {
                 if model.config.quickTimers {
                     IconButton(systemImage: "timer", size: 12, hit: 28) { model.toggleTimerPicker() }
-                        .foregroundStyle(Theme.accent)
+                        .foregroundStyle(model.showsTimerTile ? Theme.accent : Theme.ink)
                         .help("Quick timer").accessibilityLabel("Quick timer")
                         .accessibilityIdentifier("timer.open")
                 }
@@ -47,8 +47,7 @@ struct ExpandedView: View {
             .frame(maxWidth: .infinity, alignment: .trailing)
             Color.clear.frame(width: model.notchSize.width)
             HStack(spacing: 6) {
-                IconButton(systemImage: "sparkles", size: 12, hit: 28) { model.openAIConnections() }
-                    .foregroundStyle(Theme.accent)
+                IconButton(systemImage: "link", size: 12, hit: 28) { model.openAIConnections() }
                     .help("Connect AI").accessibilityLabel("Connect AI")
                     .accessibilityIdentifier("ai.connect")
                 DeviceSettingsMenu()
@@ -56,7 +55,7 @@ struct ExpandedView: View {
                     .help("Cove settings").accessibilityLabel("Cove settings")
                     .accessibilityIdentifier("island.settings")
                 IconButton(systemImage: model.isPinnedOpen ? "pin.fill" : "pin", size: 12, hit: 28) { model.togglePinnedOpen() }
-                    .foregroundStyle(model.isPinnedOpen ? Theme.accent : Theme.inkSecondary)
+                    .foregroundStyle(model.isPinnedOpen ? Theme.accent : Theme.ink)
                     .help(model.isPinnedOpen ? "Unpin the notch" : "Keep the notch open")
                     .accessibilityLabel(model.isPinnedOpen ? "Unpin notch" : "Pin notch open")
                     .accessibilityIdentifier("notch.pin")
@@ -71,24 +70,31 @@ struct ExpandedView: View {
     }
 }
 
-/// Segmented control with a pill that slides to the selected tab.
+/// The tabs: bare icons, with a ripple that slides to the selected one.
 private struct TabSwitcher: View {
     @ObservedObject var model: IslandModel
-    @Namespace private var pill
+    @Namespace private var ripple
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             ForEach(IslandModel.Tab.allCases, id: \.self) { tab in
                 Button {
                     model.navigate(to: tab)
                 } label: {
                     // Icons only, so the tabs fit beside the notch on a narrow island.
-                    Image(systemName: symbol(for: tab)).font(.system(size: 11))
+                    Image(systemName: symbol(for: tab))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(model.tab == tab ? Theme.accent : Theme.inkSecondary)
-                        .frame(width: 28, height: 26)
-                        .background {
+                        .frame(width: 29, height: 28)
+                        .overlay(alignment: .bottom) {
                             if model.tab == tab {
-                                Capsule().fill(Theme.surfaceRaised).matchedGeometryEffect(id: "pill", in: pill)
+                                // A ripple under the selected tab, gliding along as you switch.
+                                Ripple()
+                                    .stroke(Theme.accent, style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
+                                    .frame(width: 15, height: 3)
+                                    .shadow(color: Theme.accent.opacity(0.8), radius: 4)
+                                    .matchedGeometryEffect(id: "ripple", in: ripple)
+                                    .offset(y: -0.5)
                             }
                         }
                         .overlay(alignment: .topTrailing) {
@@ -105,8 +111,8 @@ private struct TabSwitcher: View {
                 .accessibilityAddTraits(model.tab == tab ? .isSelected : [])
             }
         }
-        .padding(2)
-        .background(Capsule().fill(Theme.surface))
+        // The ripple glides between tabs on its own spring, whatever animates the content.
+        .animation(Theme.snappy, value: model.tab)
     }
 
     private func symbol(for tab: IslandModel.Tab) -> String {
@@ -127,6 +133,20 @@ private struct TabSwitcher: View {
         case .sports: return "Sports"
         case .shelf: return "Files"
         }
+    }
+}
+
+/// One small wave, the mark under the selected tab.
+private struct Ripple: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        for step in 0...16 {
+            let along = Double(step) / 16
+            let point = CGPoint(x: rect.minX + rect.width * CGFloat(along),
+                                y: rect.midY + rect.height / 2 * CGFloat(sin(along * 3 * Double.pi)))
+            if step == 0 { path.move(to: point) } else { path.addLine(to: point) }
+        }
+        return path
     }
 }
 
@@ -480,8 +500,17 @@ struct EventRow: View {
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous).fill(live ? Palette.green.opacity(0.08) : Theme.surface))
+        .padding(.top, 7)
+        .padding(.bottom, live ? 12 : 7)
+        // What's on now has water in it, as far across as you are through it. The rest just floats.
+        .background {
+            if live {
+                Tide(color: event.color,
+                     progress: { $0.timeIntervalSince(event.start) / max(event.end.timeIntervalSince(event.start), 1) },
+                     level: { _ in 6 }, amplitude: 1.5, moving: true, strength: 0.8)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
+            }
+        }
     }
 }
 
@@ -513,7 +542,6 @@ struct DueRow: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous).fill(Theme.surface))
     }
 }
 

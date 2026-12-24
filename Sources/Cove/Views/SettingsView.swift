@@ -445,6 +445,11 @@ private struct GeneralPane: View {
                 .font(.caption).foregroundStyle(.secondary)
             ToggleRow(title: "Open when the pointer rests on the notch",
                       detail: "Off: click the notch to open it", isOn: controller.binding(\.hoverToExpand))
+            Picker("Open after resting for", selection: controller.binding(\.hoverDelay)) {
+                ForEach(HoverDelayChoice.all, id: \.seconds) { Text($0.title).tag($0.seconds) }
+            }
+            .disabled(!controller.model.config.hoverToExpand)
+            .accessibilityIdentifier("settings.hoverDelay")
             ToggleRow(title: "Play sounds", detail: "When something finishes, fails or needs you",
                       isOn: controller.binding(\.sounds))
             ToggleRow(title: "Quick timers", detail: "A timer button in the island: 5, 10 or 25 minutes, or type 90s, 1h 15m or 12:30",
@@ -1151,4 +1156,16 @@ private struct UpdateSettingsGroup: View {
                 .accessibilityIdentifier("updates.check")
         }
     }
+}
+
+/// The rests you can pick before the notch opens. A click always opens it straight away.
+struct HoverDelayChoice: Hashable {
+    let seconds: Double
+    let title: String
+
+    static let all: [HoverDelayChoice] = [
+        .init(seconds: 0.4, title: "0.4 seconds"), .init(seconds: 0.7, title: "0.7 seconds"),
+        .init(seconds: 1.0, title: "1 second"), .init(seconds: 1.5, title: "1.5 seconds"),
+        .init(seconds: 2.0, title: "2 seconds"),
+    ]
 }

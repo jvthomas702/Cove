@@ -923,6 +923,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )) { _ in }
         case "deny-approvals":
             for request in model.approvals { model.resolveApproval(request.id, .deny) }
+        case "timer":
+            model.startTimer(seconds: 25 * 60, label: "Timer")
+        case "cancel-timer":
+            model.cancelTimer()
         case "music":
             nowPlaying?.stop()
             nowPlaying = nil

@@ -121,13 +121,14 @@ struct IslandShell: View {
                     .allowsHitTesting(false)
             }
         }
-        // A faint rim along the lower edge gives the open island some depth against dark wallpapers.
+        // The lower edge catches the light of whatever is in the island, brightest along the bottom
+        // and gone before the top, so no line runs along the screen edge.
         .overlay {
             if isOpen {
-                shape.stroke(Theme.hairline, lineWidth: 1)
-                    // Fade out toward the top so no line runs along the screen edge.
+                shape.stroke(rimColor(for: p), lineWidth: 1)
                     .mask(LinearGradient(stops: [.init(color: .clear, location: 0),
-                                                 .init(color: .white, location: min(1, 28 / max(size.height, 1)))],
+                                                 .init(color: .white.opacity(0.22), location: 0.45),
+                                                 .init(color: .white.opacity(0.6), location: 1)],
                                          startPoint: .top, endPoint: .bottom))
                     .allowsHitTesting(false)
             }
@@ -149,8 +150,8 @@ struct IslandShell: View {
         .onChange(of: p) { _, next in
             if next == .expanded || next == .approval { Haptics.tap() }
         }
-        .animation(Theme.morph, value: p)
-        .animation(Theme.morph, value: size)
+        .animation(isOpen ? Theme.open : Theme.close, value: p)
+        .animation(isOpen ? Theme.open : (model.hoverPeek ? Theme.peek : Theme.close), value: size)
         .environment(\.islandNamespace, namespace)
     }
 
@@ -163,10 +164,21 @@ struct IslandShell: View {
         }
     }
 
+    private func rimColor(for p: IslandModel.Presentation) -> Color {
+        if Theme.isTerminal { return Theme.accent }
+        switch p {
+        case .banner: return model.banner?.style.tint ?? Theme.accent
+        case .expanded where model.tab == .home && model.nowPlaying?.isPlaying == true:
+            return model.accent ?? model.nowPlaying?.appTint ?? Theme.accent
+        default: return Theme.accent
+        }
+    }
+
     private func glowColor(for p: IslandModel.Presentation) -> Color? {
         switch p {
         case .banner:
-            guard let style = model.banner?.style, style != .info else { return nil }
+            // Only what needs you breathes; good news just has its water (see BannerView).
+            guard let style = model.banner?.style, style == .attention || style == .failure else { return nil }
             return style.tint
         case .compact:
             if case .attention? = model.compactItem { return Palette.amber }
