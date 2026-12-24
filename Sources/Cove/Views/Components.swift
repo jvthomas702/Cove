@@ -55,25 +55,6 @@ struct ArcSpinner: View {
     }
 }
 
-struct ProgressRing: View {
-    var progress: Double
-    var color: Color
-    var size: CGFloat = 14
-    var lineWidth: CGFloat = 2.5
-
-    var body: some View {
-        ZStack {
-            Circle().stroke(color.opacity(0.22), lineWidth: lineWidth)
-            Circle()
-                .trim(from: 0, to: max(0.02, min(progress, 1)))
-                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-        }
-        .frame(width: size, height: size)
-        .animation(.easeOut(duration: 0.3), value: progress)
-    }
-}
-
 /// Animated music bars for the compact Now Playing state.
 struct EqualizerBars: View {
     var playing: Bool
@@ -383,7 +364,7 @@ private struct PillButtonBody: View {
         if solid { return color.opacity(hovered ? 0.85 : 1) }
         if Theme.isTerminal { return color.opacity(hovered ? 0.14 : 0) }
         switch look {
-        case .glass: return Color.white.opacity(hovered ? 0.14 : 0.07)
+        case .glass: return color.opacity(hovered ? 0.24 : 0.12)
         case .outline: return color.opacity(hovered ? 0.12 : 0)
         case .glow: return color.opacity(hovered ? 0.16 : 0.08)
         case .tinted: return color.opacity(hovered ? 0.30 : 0.20)
@@ -414,7 +395,6 @@ private struct PillButtonBody: View {
             .padding(.horizontal, Theme.isTerminal ? 6 : (compact ? 8 : 11))
             .frame(height: compact ? 20 : 26)
             .background(shape.fill(fill))
-            .background { if glass { shape.fill(tint.map { $0.opacity(0.10) } ?? .clear) } }
             .overlay { if glass { shape.fill(Theme.glassSheen).allowsHitTesting(false) } }
             .overlay { if glass { shape.strokeBorder(Theme.glassRim, lineWidth: 0.75) } else { shape.strokeBorder(stroke, lineWidth: 1) } }
             .shadow(color: look == .glow && !Theme.isTerminal && enabled ? color.opacity(hovered ? 0.55 : 0.35) : .clear,
@@ -447,11 +427,12 @@ struct IconButton: View {
                     } else {
                         switch Theme.buttonLook {
                         case .glass:
+                            // A bare glyph until the pointer is on it, so a row of them stays quiet.
                             ZStack {
-                                Circle().fill(Color.white.opacity(hovering ? 0.14 : 0.06))
-                                Circle().fill(Theme.glassSheen)
+                                Circle().fill(Theme.accent.opacity(0.14))
                                 Circle().strokeBorder(Theme.glassRim, lineWidth: 0.75)
                             }
+                            .opacity(hovering ? 1 : 0)
                         case .outline: Circle().strokeBorder(Theme.accent.opacity(hovering ? 0.7 : 0.3), lineWidth: 1)
                         case .glow: Circle().fill(Theme.accent.opacity(hovering ? 0.16 : 0))
                         case .tinted: Circle().fill(Theme.accent.opacity(hovering ? 0.26 : 0.14))
@@ -462,6 +443,8 @@ struct IconButton: View {
         }
         .buttonStyle(PressableStyle())
         .onHover { hovering = $0 }
+        // Ease the ring in and out instead of snapping it on as the pointer passes.
+        .animation(Theme.snappy, value: hovering)
     }
 }
 

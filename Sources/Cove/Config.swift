@@ -40,7 +40,8 @@ struct CoveConfig: Codable {
     var bannerSeconds: Double = 4.5
     /// Expand the island when the pointer rests on it.
     var hoverToExpand: Bool = true
-    var hoverDelay: Double = 0.25
+    /// How long the pointer has to rest on the notch before it opens, so passing over it does nothing.
+    var hoverDelay: Double = 1.0
     var islandTheme: IslandTheme = .darkMatte
     var buttonLook: ButtonLook = .glass
     /// Which display the island is on: the notch (falls back to the main display), or the one the pointer is on.
@@ -221,6 +222,8 @@ struct CoveConfig: Codable {
         bannerSeconds = value(.bannerSeconds, d.bannerSeconds)
         hoverToExpand = value(.hoverToExpand, d.hoverToExpand)
         hoverDelay = value(.hoverDelay, d.hoverDelay)
+        // 0.25 s was the old default, saved into every config. Move those to the new one-second rest.
+        if abs(hoverDelay - 0.25) < 0.001 { hoverDelay = d.hoverDelay }
         // Older white-theme values fall back to the consistent black appearance.
         islandTheme = value(.islandTheme, d.islandTheme)
         buttonLook = value(.buttonLook, d.buttonLook)

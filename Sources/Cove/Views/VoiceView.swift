@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The island while you talk to Claude: a waveform and your words as they're recognised, then Claude's
+/// The island while you talk to Claude: water that swells with your voice, and your words as they're recognised, then Claude's
 /// answer appearing as it's written, with Copy and (when Claude needed permission) Continue in Terminal.
 struct VoiceView: View {
     @ObservedObject var model: IslandModel
@@ -31,6 +31,13 @@ struct VoiceView: View {
         .padding(.horizontal, 18)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(alignment: .bottom) {
+            if voice.phase == .listening {
+                Tide(color: Theme.accent, level: { _ in 20 }, amplitude: 2 + 14 * CGFloat(min(max(voice.level, 0), 1)), moving: true)
+                    .padding(.horizontal, -IslandModel.ear)
+                    .transition(.opacity)
+            }
+        }
         .foregroundStyle(Theme.ink)
         .animation(Theme.snappy, value: voice.phase)
         .accessibilityElement(children: .contain)
@@ -39,7 +46,7 @@ struct VoiceView: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            VoiceIndicator(phase: voice.phase, level: voice.level, buddy: model.config.buddy)
+            VoiceIndicator(phase: voice.phase, buddy: model.config.buddy)
                 .frame(width: 34, height: 26)
             VStack(alignment: .leading, spacing: 2) {
                 Text(status)
@@ -94,16 +101,15 @@ struct VoiceView: View {
     }
 }
 
-/// Listening: bars that move with your voice. Thinking: Nori working (or a spinner). Answered: Nori pleased.
+/// Listening: a microphone, over water that moves with your voice. Thinking: Nori working (or a spinner). Answered: Nori pleased.
 private struct VoiceIndicator: View {
     let phase: VoiceAssistant.Phase
-    let level: Double
     let buddy: Bool
 
     var body: some View {
         switch phase {
         case .listening:
-            VoiceBars(level: level)
+            Image(systemName: "mic.fill").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.accent)
         case .thinking:
             if buddy { Buddy(mood: .working, size: 30) } else { ArcSpinner(color: Theme.accent, size: 16) }
         case .answered:
@@ -117,35 +123,5 @@ private struct VoiceIndicator: View {
         case .idle:
             EmptyView()
         }
-    }
-}
-
-/// Five bars: their height follows the microphone level, each with its own gentle wobble so the shape
-/// keeps moving like Siri's waveform.
-private struct VoiceBars: View {
-    let level: Double
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: Theme.reduceMotion)) { timeline in
-            let t = timeline.date.timeIntervalSinceReferenceDate
-            HStack(alignment: .center, spacing: 3) {
-                ForEach(0..<5, id: \.self) { index in
-                    Capsule()
-                        .fill(Theme.accent)
-                        .frame(width: 3.5, height: Self.height(index: index, level: level, time: t))
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .animation(Theme.snappy, value: level)
-        .accessibilityHidden(true)
-    }
-
-    private static let shape: [Double] = [0.45, 0.75, 1.0, 0.75, 0.45]
-
-    private static func height(index: Int, level: Double, time: Double) -> CGFloat {
-        let wobble: Double = 0.75 + 0.25 * sin(time * 9 + Double(index) * 1.3)
-        let value: Double = 4 + 20 * shape[index] * max(level, 0.08) * wobble
-        return CGFloat(value)
     }
 }

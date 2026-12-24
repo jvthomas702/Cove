@@ -91,12 +91,12 @@ struct CompactView: View {
             agentIcon(agent, mood: failed ? .sad : .happy)
         case .timer(let timer)?:
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                ProgressRing(progress: timer.fractionLeft(at: context.date),
-                             color: timer.isPaused ? Theme.inkSecondary : Theme.accent, size: 16, lineWidth: 1.5)
+                TideGauge(progress: timer.fractionLeft(at: context.date),
+                          color: timer.isPaused ? Theme.inkSecondary : Theme.accent, size: 18)
                     .overlay {
-                        Image(systemName: timer.isPaused ? "pause.fill" : "timer")
-                            .font(.system(size: 6.5, weight: .bold))
-                            .foregroundStyle(timer.isPaused ? Theme.inkSecondary : Theme.accent)
+                        if timer.isPaused {
+                            Image(systemName: "pause.fill").font(.system(size: 7, weight: .bold)).foregroundStyle(Theme.ink)
+                        }
                     }
             }
             .accessibilityHidden(true)
@@ -161,9 +161,9 @@ struct CompactView: View {
                         .font(Theme.Font.headline.monospacedDigit())
                         .foregroundStyle(Theme.inkSecondary)
                         .lineLimit(1)
-                    ProgressRing(
+                    TideGauge(
                         progress: min(max(context.date.timeIntervalSince(event.start) / max(event.end.timeIntervalSince(event.start), 1), 0), 1),
-                        color: event.color, size: 12, lineWidth: 2
+                        color: event.color, size: 14
                     )
                 }
             }
@@ -186,7 +186,7 @@ struct CompactView: View {
                 ArcSpinner(color: agent.tint, size: 13)
             }
         case .progress(let a)?:
-            ProgressRing(progress: a.progress ?? 0, color: a.agent.tint, size: 15)
+            TideGauge(progress: a.progress ?? 0, color: a.agent.tint, size: 17)
         case .finished(let count, _, let failed)?:
             HStack(spacing: 3) {
                 Image(systemName: failed ? "xmark.circle.fill" : "checkmark.circle.fill")

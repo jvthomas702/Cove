@@ -85,10 +85,12 @@ private struct Countdown: View {
             let remaining = max(0, request.expiresAt.timeIntervalSince(context.date))
             let total = max(request.expiresAt.timeIntervalSince(request.createdAt), 1)
             ZStack {
-                ProgressRing(progress: remaining / total, color: remaining < 15 ? Palette.red : Palette.amber, size: 26, lineWidth: 2.5)
+                TideGauge(progress: remaining / total, color: remaining < 15 ? Palette.red : Palette.amber, size: 30)
+                    .opacity(0.75)
                 Text("\(Int(remaining.rounded(.up)))")
-                    .font(.system(size: 9, weight: .bold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(Theme.inkSecondary)
+                    .font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.7), radius: 1.5)
             }
             .help("Goes back to the terminal when this runs out")
         }
@@ -123,7 +125,7 @@ private struct PreviewBox: View {
         .padding(Theme.Space.s)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.card - 4, style: .continuous).fill(Color.white.opacity(0.05))
+            RoundedRectangle(cornerRadius: Theme.Radius.card - 4, style: .continuous).fill(Theme.surface)
         )
         .overlay(
             RoundedRectangle(cornerRadius: Theme.Radius.card - 4, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1)
@@ -178,7 +180,7 @@ private struct ApprovalButton: View {
     private var foreground: Color {
         switch style {
         case .primary: return .black
-        case .secondary: return Theme.ink
+        case .secondary: return Theme.accent
         case .destructive: return Palette.red
         case .quiet: return hovering ? Theme.ink : Theme.inkSecondary
         }
@@ -187,7 +189,7 @@ private struct ApprovalButton: View {
     private var fill: Color {
         switch style {
         case .primary: return Palette.green
-        case .secondary: return hovering ? Color.white.opacity(0.16) : Theme.surfaceRaised
+        case .secondary: return Theme.accent.opacity(hovering ? 0.26 : 0.16)
         case .destructive: return Palette.red.opacity(hovering ? 0.24 : 0.16)
         case .quiet: return hovering ? Theme.surface : .clear
         }
