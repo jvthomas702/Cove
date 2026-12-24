@@ -114,6 +114,8 @@ final class NotchWindowController {
     private static let shadowPad = CGSize(width: 48, height: 28)
     /// Room for the compact pill's spring to overshoot sideways without being cut off by the window edge.
     private static let springPad = CGSize(width: 20, height: 0)
+    /// Room for the hover swell's overshoot (see `IslandModel.hoverPeek`).
+    private static let peekPad = CGSize(width: 24, height: 6)
 
     init(model: IslandModel) {
         self.model = model
@@ -237,7 +239,12 @@ final class NotchWindowController {
 
     private func windowSize(for island: CGSize) -> CGSize {
         let p = model.presentation
-        let pad = (p == .expanded || p == .banner || p == .approval || p == .voice) ? Self.shadowPad : (p == .compact ? Self.springPad : .zero)
+        let pad: CGSize
+        if p == .expanded || p == .banner || p == .approval || p == .voice { pad = Self.shadowPad }
+        // The pill swelling under a resting pointer overshoots a little; leave room so it isn't clipped.
+        else if model.hoverPeek { pad = Self.peekPad }
+        else if p == .compact { pad = Self.springPad }
+        else { pad = .zero }
         return CGSize(width: island.width + pad.width, height: island.height + pad.height + model.islandTopInset)
     }
 
@@ -253,7 +260,7 @@ final class NotchWindowController {
         panel.setFrame(rect, display: true)
     }
 
-    /// Grow immediately; shrink only after the spring animation has settled (`Theme.morph`, about half a second).
+    /// Grow immediately; shrink only after the spring animation has settled (`Theme.close`, under half a second).
     private func resize(to island: CGSize) {
         shrinkWork?.cancel()
         let target = windowSize(for: island)
