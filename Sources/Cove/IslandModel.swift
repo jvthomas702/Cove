@@ -280,7 +280,7 @@ final class IslandModel: ObservableObject {
         case .expanded:
             // Narrow and short, like the iPhone island opened: just wide enough for the tabs and buttons.
             let width = min(max(n.width + 440, 620), availableIslandWidth)
-            if tab == .home { return CGSize(width: width, height: n.height + 150) }
+            if tab == .home { return CGSize(width: width, height: n.height + 162) }
             if tab == .ai { return CGSize(width: width, height: n.height + 346 + (showsRecap ? Self.recapHeight + 8 : 0)) }
             if tab == .sports { return CGSize(width: width, height: n.height + 280) }
             if tab == .shelf, filesMode == .browse { return CGSize(width: width, height: n.height + 280) }

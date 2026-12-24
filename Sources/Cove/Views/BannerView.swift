@@ -1,13 +1,15 @@
 import SwiftUI
 
 /// The island drops down to show a notification, agent ping, or alert, then tucks back in.
-/// A hairline along the bottom shows how long it will stay.
+/// The water in it drains as its time runs out.
 struct BannerView: View {
     @ObservedObject var model: IslandModel
     let banner: Banner
     @State private var reply = ""
     @State private var replyError: String?
     @FocusState private var replyFocused: Bool
+    /// When the countdown (re)started.
+    @State private var since = Date()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -69,13 +71,23 @@ struct BannerView: View {
             if let target = model.replyTarget(for: banner) {
                 replyField(target)
             }
-
-            if !banner.sticky && !model.bannerHeld {
-                CountdownHairline(duration: banner.duration ?? model.config.bannerSeconds, tint: banner.style.tint)
-                    .padding(.horizontal, 28)
-                    .padding(.bottom, 7)
-            }
         }
+        .background { tide }
+        .onChange(of: model.bannerHeld) { _, _ in since = Date() }
+    }
+
+    /// The banner's time left is its water level: it drains away, and when it's gone the island closes.
+    /// Held (pointer on it, or typing a reply) or sticky, the water stays put.
+    private var tide: some View {
+        let duration = max(banner.duration ?? model.config.bannerSeconds, 0.1)
+        let draining = !banner.sticky && !model.bannerHeld
+        let start = since
+        return Tide(color: banner.style.tint,
+                    level: { now in
+                        let left = draining ? 1 - now.timeIntervalSince(start) / duration : 1
+                        return 34 * CGFloat(min(max(left, 0), 1))
+                    },
+                    amplitude: 2.5, moving: true, strength: 0.7)
     }
 
     /// "Reply…" continues the finished session in Terminal (`claude --resume` / `codex resume`).
@@ -161,26 +173,6 @@ struct BannerView: View {
             case .failure: return "Failed"
             case .info: return nil
             }
-        }
-    }
-}
-
-/// Shrinks from full width to nothing over the banner's lifetime.
-private struct CountdownHairline: View {
-    let duration: TimeInterval
-    let tint: Color
-    @State private var remaining: CGFloat = 1
-
-    var body: some View {
-        GeometryReader { geo in
-            Capsule()
-                .fill(tint.opacity(0.5))
-                .frame(width: geo.size.width * remaining)
-                .frame(maxWidth: .infinity, alignment: .center)
-        }
-        .frame(height: 2)
-        .onAppear {
-            withAnimation(.linear(duration: duration)) { remaining = 0 }
         }
     }
 }

@@ -1,7 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Two matte tiles at most: music, plus the live game if there is one, or else recent activity.
+/// Home is one pool: music on the left; the live game, a timer or recent activity on the right; and a
+/// single tide running under both, lit as far across as the song (or timer) has got.
 /// AI connections live in the AI tab and the header, so Home stays uncluttered on a narrow island.
 struct HomePane: View {
     @ObservedObject var model: IslandModel
@@ -14,125 +15,161 @@ struct HomePane: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
-            MatteMusicTile(model: model).frame(maxWidth: .infinity).entrance(0)
-            Group {
-                if model.showsTimerTile {
-                    QuickTimerTile(model: model).frame(maxWidth: .infinity)
-                } else if showsGame {
-                    MatteSportsTile(model: model).frame(maxWidth: .infinity)
-                } else {
-                    MatteContextTile(model: model).frame(maxWidth: .infinity)
+        VStack(spacing: 0) {
+            HStack(spacing: 24) {
+                MusicTile(model: model).frame(maxWidth: .infinity).entrance(0)
+                Group {
+                    if model.showsTimerTile {
+                        QuickTimerTile(model: model).frame(maxWidth: .infinity)
+                    } else if showsGame {
+                        MatteSportsTile(model: model).frame(maxWidth: .infinity)
+                    } else {
+                        MatteContextTile(model: model).frame(maxWidth: .infinity)
+                    }
                 }
+                .transition(.materialize)
+                .entrance(1)
             }
-            .transition(.materialize)
-            .entrance(1)
+            .padding(.horizontal, 6)
+            .frame(height: 102)
+            Spacer(minLength: 0)
+            if case .music(let np) = source { TideClock(nowPlaying: np).padding(.horizontal, 8) }
         }
-        .frame(height: 128)
+        .frame(height: 140)
+        // The water runs edge to edge, past the pane's margins, into the island's rounded corners.
+        .background(alignment: .bottom) {
+            tide.frame(height: 56).padding(.horizontal, -14).padding(.bottom, -14)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.matteDashboard")
     }
+
+    // MARK: What the tide shows
+
+    private enum Source {
+        case music(NowPlaying), timer(QuickTimer), calm
+    }
+
+    /// Music that's playing, else a running timer, else a paused song. With none of those, still water.
+    private var source: Source {
+        let song = model.nowPlaying.flatMap { ($0.duration ?? 0) > 0 ? $0 : nil }
+        if let song, song.isPlaying { return .music(song) }
+        if let timer = model.timer { return .timer(timer) }
+        if let song { return .music(song) }
+        return .calm
+    }
+
+    private var tide: some View {
+        let color: Color
+        let progress: (Date) -> Double?
+        let moving: Bool
+        var strength = 1.0
+        switch source {
+        case .music(let np):
+            color = Theme.isTerminal ? Theme.accent : (model.accent ?? np.appTint)
+            let duration = max(np.duration ?? 1, 1)
+            progress = { (np.elapsed(at: $0) ?? 0) / duration }
+            moving = np.isPlaying
+        case .timer(let timer):
+            color = Theme.accent
+            progress = { timer.fractionLeft(at: $0) }
+            moving = !timer.isPaused
+        case .calm:
+            color = Theme.accent
+            progress = { _ in nil }
+            moving = false
+            strength = 0.4
+        }
+        return Tide(color: color, progress: progress, level: { _ in 44 }, moving: moving, strength: strength)
+    }
 }
 
-private struct MatteTile: ViewModifier {
-    @State private var hovering = false
+/// Elapsed and remaining time, resting in the water at either end of the tide.
+private struct TideClock: View {
+    let nowPlaying: NowPlaying
 
-    func body(content: Content) -> some View {
-        // Concentric with the open island (34 pt corners, 14 pt inset).
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-        content.padding(12)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            // Lifts a shade under the pointer, still black. In front of the opaque surface, or it wouldn't show.
-            .background(Color.white.opacity(hovering ? 0.03 : 0))
-            .background(Theme.surface)
-            .clipShape(shape)
-            .overlay {
-                if Theme.isTerminal {
-                    shape.strokeBorder(Theme.hairline, lineWidth: 0.5)
-                } else {
-                    // Lit from above: the rim is brightest along the top edge and fades down the sides.
-                    shape.strokeBorder(
-                        LinearGradient(colors: [Color.white.opacity(hovering ? 0.16 : 0.1), Color.white.opacity(0.03)],
-                                       startPoint: .top, endPoint: .bottom),
-                        lineWidth: 0.75)
-                }
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let elapsed = nowPlaying.elapsed(at: context.date) ?? 0
+            let duration = nowPlaying.duration ?? 0
+            HStack {
+                Text(PlaybackBar.clock(elapsed))
+                Spacer()
+                Text("-" + PlaybackBar.clock(max(duration - elapsed, 0)))
             }
-            .onHover { hovering = $0 }
-            .animation(Theme.snappy, value: hovering)
+            .font(Theme.Font.number)
+            .foregroundStyle(Theme.ink.opacity(0.75))
+        }
+    }
+}
+
+/// Home's content sits straight on the black, with no card around it.
+private struct FloatingTile: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .accessibilityElement(children: .contain)
     }
 }
 
-private struct MatteMusicTile: View {
+private struct MusicTile: View {
     @ObservedObject var model: IslandModel
 
-    private var tint: Color { model.accent ?? model.nowPlaying?.appTint ?? Theme.accent }
+    private var tint: Color {
+        Theme.isTerminal ? Theme.accent : (model.accent ?? model.nowPlaying?.appTint ?? Theme.accent)
+    }
     private var playing: Bool { model.nowPlaying?.isPlaying == true }
 
     var body: some View {
         let np = model.nowPlaying
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 5) {
-                EqualizerBars(playing: playing, color: .white.opacity(0.85))
-                    .scaleEffect(0.55, anchor: .leading).frame(width: 12, height: 9, alignment: .leading)
-                Text(np == nil ? "Not playing" : (np?.bundleID == "com.spotify.client" ? "Spotify" : "Music"))
-                    .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Color.white.opacity(0.6))
-                    .textCase(.uppercase)
+        HStack(spacing: 14) {
+            artwork
+            VStack(alignment: .leading, spacing: 2) {
+                Text(np?.title ?? "Nothing playing")
+                    .font(.system(size: 15, weight: .semibold, design: Theme.isTerminal ? .monospaced : .rounded))
+                    .foregroundStyle(Theme.ink).lineLimit(1)
+                Text(np?.artist ?? "Play something in Music or Spotify")
+                    .font(Theme.Font.body).foregroundStyle(Theme.inkSecondary).lineLimit(1)
                 Spacer(minLength: 0)
-            }
-            HStack(spacing: 10) {
-                artwork
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(np?.title ?? "Nothing playing")
-                        .font(.system(size: 12.5, weight: .semibold, design: Theme.isTerminal ? .monospaced : .default))
-                        .foregroundStyle(.white).lineLimit(1)
-                    Text(np?.artist ?? "Play something in Music or Spotify")
-                        .font(Theme.Font.caption).foregroundStyle(Color.white.opacity(0.62)).lineLimit(1)
-                }
-                .help(np.map { "\($0.title) — \($0.artist)" } ?? "")
-                Spacer(minLength: 4)
-                HStack(spacing: 6) {
-                    GlassIconButton(systemImage: "backward.fill", size: 9, diameter: 24) { model.media("previous track") }
+                HStack(spacing: 8) {
+                    GlassIconButton(systemImage: "backward.fill", size: 12, diameter: 28, tint: tint) { model.media("previous track") }
                         .help("Previous track").accessibilityLabel("Previous track")
-                    GlassIconButton(systemImage: playing ? "pause.fill" : "play.fill", size: 12, diameter: 32, prominent: true) {
+                    GlassIconButton(systemImage: playing ? "pause.fill" : "play.fill", size: 14, diameter: 34, prominent: true, tint: tint) {
                         model.media("playpause")
                     }
                     .help(playing ? "Pause" : "Play").accessibilityLabel("Play or pause")
-                    GlassIconButton(systemImage: "forward.fill", size: 9, diameter: 24) { model.media("next track") }
+                    GlassIconButton(systemImage: "forward.fill", size: 12, diameter: 28, tint: tint) { model.media("next track") }
                         .help("Next track").accessibilityLabel("Next track")
                 }
+                .padding(.leading, -7)   // the first glyph, not its hit area, lines up with the title
                 .disabled(np == nil)
-                .layoutPriority(1)
             }
-            if let np {
-                PlaybackBar(nowPlaying: np, tint: .white.opacity(0.9), track: .white.opacity(0.16))
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: 82)
+            .help(np.map { "\($0.title), \($0.artist)" } ?? "")
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(LiquidGlassBackground(artwork: model.artwork, tint: tint, cornerRadius: 18, flowing: playing))
+        .padding(.top, 6)
         .animation(.easeInOut(duration: 0.6), value: model.accent)
-        .accessibilityElement(children: .contain)
+        .modifier(FloatingTile())
         .accessibilityIdentifier("home.musicTile")
     }
 
     private var artwork: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Theme.isTerminal ? 4 : 16, style: .continuous)
         return Group {
             if let image = model.artwork {
                 Image(nsImage: image).resizable().scaledToFill()
             } else {
                 ZStack {
-                    Color.white.opacity(0.06)
-                    Image(systemName: "music.note").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
+                    LinearGradient(colors: [tint.opacity(0.32), tint.opacity(0.08)], startPoint: .top, endPoint: .bottom)
+                    Image(systemName: "music.note").font(.system(size: 26, weight: .semibold)).foregroundStyle(tint)
                 }
             }
         }
-        .frame(width: 50, height: 50)
+        .frame(width: 82, height: 82)
         .clipShape(shape)
         .overlay { shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5) }
-        .shadow(color: .black.opacity(0.45), radius: 8, y: 4)
+        .shadow(color: tint.opacity(playing ? 0.35 : 0), radius: 14, y: 6)
         .scaleEffect(playing || model.nowPlaying == nil ? 1 : 0.92)
         .animation(Theme.morph, value: playing)
     }
@@ -144,7 +181,7 @@ private struct MatteSportsTile: View {
     init(model: IslandModel) { self.model = model; self.sports = model.sports }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 4) {
                 Image(systemName: "sportscourt.fill").foregroundStyle(Theme.accent)
                 Text("Sports").font(Theme.Font.headline)
@@ -182,7 +219,7 @@ private struct MatteSportsTile: View {
                     .font(.system(size: 9)).foregroundStyle(Theme.inkTertiary)
             }
         }
-        .modifier(MatteTile())
+        .modifier(FloatingTile())
         .accessibilityIdentifier("home.sportsTile")
     }
 
@@ -241,7 +278,7 @@ private struct MatteContextTile: View {
                     Text(model.history.first?.title ?? "All quiet for now")
                         .font(Theme.Font.body).lineLimit(1)
                     Text(model.history.first?.body ?? "Connected tasks and notifications appear here")
-                        .font(Theme.Font.caption).foregroundStyle(Theme.inkSecondary).lineLimit(2)
+                        .font(Theme.Font.caption).foregroundStyle(Theme.inkSecondary).lineLimit(1)
                     Spacer(minLength: 0)
                     Button("Connections") { model.openAIConnections() }
                         .buttonStyle(PillButtonStyle())
@@ -276,7 +313,7 @@ private struct MatteContextTile: View {
                 }
             }
         }
-        .modifier(MatteTile())
+        .modifier(FloatingTile())
         .accessibilityIdentifier("home.activityTile")
     }
 }
@@ -349,7 +386,7 @@ private struct QuickTimerTile: View {
         VStack(alignment: .leading, spacing: 8) {
             if let timer = model.timer { running(timer) } else { picker }
         }
-        .modifier(MatteTile())
+        .modifier(FloatingTile())
         .accessibilityIdentifier("home.timerTile")
         .onChange(of: typing) { _, active in if active { model.openByClick() } }
     }
@@ -415,8 +452,8 @@ private struct QuickTimerTile: View {
             }
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 HStack(spacing: 10) {
-                    ProgressRing(progress: timer.fractionLeft(at: context.date),
-                                 color: timer.isPaused ? Theme.inkSecondary : Theme.accent, size: 30, lineWidth: 2)
+                    TideGauge(progress: timer.fractionLeft(at: context.date),
+                              color: timer.isPaused ? Theme.inkSecondary : Theme.accent, size: 30)
                     Text(QuickTimer.clock(timer.remaining(at: context.date)))
                         .font(.system(size: 26, weight: .medium, design: .rounded).monospacedDigit())
                         .foregroundStyle(timer.isPaused ? Theme.inkSecondary : Theme.ink)
@@ -454,6 +491,8 @@ private struct QuickTimerTile: View {
 
 /// Explicit shortcuts to macOS settings, rather than switches with guessed state.
 struct DeviceSettingsMenu: View {
+    @State private var hovering = false
+
     var body: some View {
         Menu {
             Button("Sound & volume…") { settings("com.apple.Sound-Settings.extension") }
@@ -467,8 +506,15 @@ struct DeviceSettingsMenu: View {
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         .frame(width: 28, height: 28)
-        .background(Circle().strokeBorder(Theme.accent.opacity(Theme.buttonLook == .outline ? 0.3 : 0), lineWidth: 1).background(Circle().fill(Theme.accent.opacity(Theme.buttonLook == .tinted ? 0.14 : 0))))
-        .background { if Theme.buttonLook == .glass && !Theme.isTerminal { Circle().fill(Color.white.opacity(0.06)).overlay(Circle().strokeBorder(Theme.glassRim, lineWidth: 0.75)) } }
+        .background {
+            if Theme.buttonLook == .outline || Theme.isTerminal {
+                Circle().strokeBorder(Theme.accent.opacity(0.3), lineWidth: 1)
+            } else {
+                Circle().fill(Theme.accent.opacity(Theme.buttonLook == .tinted || hovering ? 0.14 : 0))
+            }
+        }
+        .onHover { hovering = $0 }
+        .animation(Theme.snappy, value: hovering)
         .help("Device settings").accessibilityLabel("Device settings").accessibilityIdentifier("device.settings")
     }
     private func settings(_ pane: String) {

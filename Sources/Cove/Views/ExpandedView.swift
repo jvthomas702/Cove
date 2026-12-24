@@ -71,29 +71,31 @@ struct ExpandedView: View {
     }
 }
 
-/// Segmented control with a pill that slides to the selected tab.
+/// The tabs: bare icons, with a ripple that slides to the selected one.
 private struct TabSwitcher: View {
     @ObservedObject var model: IslandModel
-    @Namespace private var pill
+    @Namespace private var ripple
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             ForEach(IslandModel.Tab.allCases, id: \.self) { tab in
                 Button {
                     model.navigate(to: tab)
                 } label: {
                     // Icons only, so the tabs fit beside the notch on a narrow island.
                     Image(systemName: symbol(for: tab))
-                        .font(.system(size: 11, weight: model.tab == tab ? .semibold : .regular))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(model.tab == tab ? Theme.accent : Theme.inkSecondary)
-                        .frame(width: 28, height: 26)
-                        .background {
+                        .frame(width: 29, height: 28)
+                        .overlay(alignment: .bottom) {
                             if model.tab == tab {
-                                // Blue-tinted, not grey: the selected tab glows faintly in the accent.
-                                Capsule()
-                                    .fill(Theme.accent.opacity(0.16))
-                                    .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.28), lineWidth: 0.75))
-                                    .matchedGeometryEffect(id: "pill", in: pill)
+                                // A ripple under the selected tab, gliding along as you switch.
+                                Ripple()
+                                    .stroke(Theme.accent, style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
+                                    .frame(width: 15, height: 3)
+                                    .shadow(color: Theme.accent.opacity(0.8), radius: 4)
+                                    .matchedGeometryEffect(id: "ripple", in: ripple)
+                                    .offset(y: -0.5)
                             }
                         }
                         .overlay(alignment: .topTrailing) {
@@ -110,9 +112,7 @@ private struct TabSwitcher: View {
                 .accessibilityAddTraits(model.tab == tab ? .isSelected : [])
             }
         }
-        .padding(2)
-        .background(Capsule().fill(Theme.surface).overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.5)))
-        // The pill glides between tabs on its own spring, whatever animates the content.
+        // The ripple glides between tabs on its own spring, whatever animates the content.
         .animation(Theme.snappy, value: model.tab)
     }
 
@@ -134,6 +134,20 @@ private struct TabSwitcher: View {
         case .sports: return "Sports"
         case .shelf: return "Files"
         }
+    }
+}
+
+/// One small wave, the mark under the selected tab.
+private struct Ripple: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        for step in 0...16 {
+            let along = Double(step) / 16
+            let point = CGPoint(x: rect.minX + rect.width * CGFloat(along),
+                                y: rect.midY + rect.height / 2 * CGFloat(sin(along * 3 * Double.pi)))
+            if step == 0 { path.move(to: point) } else { path.addLine(to: point) }
+        }
+        return path
     }
 }
 
@@ -487,7 +501,15 @@ struct EventRow: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous).fill(live ? Palette.green.opacity(0.08) : Theme.surface))
+        // What's on now has water in it, as far across as you are through it. The rest just floats.
+        .background {
+            if live {
+                Tide(color: event.color,
+                     progress: { $0.timeIntervalSince(event.start) / max(event.end.timeIntervalSince(event.start), 1) },
+                     level: { _ in 13 }, amplitude: 1.5, moving: true, strength: 0.8)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
+            }
+        }
     }
 }
 
@@ -519,7 +541,6 @@ struct DueRow: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous).fill(Theme.surface))
     }
 }
 

@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// Cove's design tokens. The island is pure black and shaped like the iPhone's Dynamic Island;
-/// everything on it is built from a few white tints, one type family (SF Pro, rounded for titles
-/// and numbers), and concentric corner radii.
+/// Cove's design tokens. The island is pure black and shaped like the iPhone's Dynamic Island, and
+/// treated as dark water: content floats on it without boxes, the light in it comes from whatever is
+/// live (see Tide.swift), and every neutral leans blue so nothing reads as grey.
 enum Theme {
     /// The look in use. Set from the config on the main thread; views re-render when the config changes.
     static var style: IslandTheme = .darkMatte
@@ -11,17 +11,17 @@ enum Theme {
     static var buttonLook: ButtonLook = .glass
 
     // MARK: Ink (text and icons on black)
-    static var ink: Color { isTerminal ? Color(hex: 0xA6F5B8) : Color(hex: 0xE3E7EF) }
-    static var inkSecondary: Color { isTerminal ? Color(hex: 0x5FB574) : Color(hex: 0x9A9BA3) }
+    static var ink: Color { isTerminal ? Color(hex: 0xA6F5B8) : Color(hex: 0xE8F1FA) }
+    static var inkSecondary: Color { isTerminal ? Color(hex: 0x5FB574) : Color(hex: 0x8CA0B5) }
     static var inkTertiary: Color { inkSecondary.opacity(0.72) }
 
     // MARK: Surfaces (layered on the black island)
     static let background = Color(hex: 0x000000)
     // Near-black, a step apart, so cards read as layers without turning grey.
-    static var surface: Color { isTerminal ? Color(hex: 0x050D07) : Color(hex: 0x0A0A0C) }
-    static var surfaceRaised: Color { isTerminal ? Color(hex: 0x0C1C10) : Color(hex: 0x17171B) }
-    static var hairline: Color { isTerminal ? Color(hex: 0x3BE36A).opacity(0.22) : Color.white.opacity(0.07) }
-    static var accent: Color { isTerminal ? Color(hex: 0x3BE36A) : Color(hex: 0x7AB6FF) }
+    static var surface: Color { isTerminal ? Color(hex: 0x050D07) : Color(hex: 0x050A0F) }
+    static var surfaceRaised: Color { isTerminal ? Color(hex: 0x0C1C10) : Color(hex: 0x0E1A26) }
+    static var hairline: Color { isTerminal ? Color(hex: 0x3BE36A).opacity(0.22) : Color(hex: 0x7CC4FF).opacity(0.12) }
+    static var accent: Color { isTerminal ? Color(hex: 0x3BE36A) : Color(hex: 0x58B8FF) }
 
     // MARK: Spacing (4-pt grid)
     enum Space {

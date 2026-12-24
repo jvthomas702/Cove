@@ -154,6 +154,10 @@ debug expand/sports; sleep 1; island 12f-terminal-sports
 debug theme/darkMatte; sleep 0.5
 debug collapse; sleep 1
 
+debug timer; debug collapse; sleep 1; island 12i-timer-compact
+debug expand/home; sleep 1; island 12j-timer-home
+debug cancel-timer; debug collapse; sleep 1
+
 debug hud; sleep 0.3; island 13-hud
 post /event '{"id":"train","title":"x","kind":"clear"}'
 post /event '{"id":"claude:ci","title":"x","kind":"clear"}'
