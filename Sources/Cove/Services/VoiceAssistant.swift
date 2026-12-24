@@ -54,7 +54,8 @@ enum VoiceCommand {
             return nil
         case "result":
             let denied = (json["permission_denials"] as? [[String: Any]] ?? []).compactMap { $0["tool_name"] as? String }
-            return .result(text: json["result"] as? String ?? "", sessionID: json["session_id"] as? String,
+            // A run that never got going explains itself in `errors` instead.
+            return .result(text: json["result"] as? String ?? (json["errors"] as? [String])?.first ?? "", sessionID: json["session_id"] as? String,
                            isError: json["is_error"] as? Bool ?? (json["subtype"] as? String != "success"),
                            denied: denied)
         default:
