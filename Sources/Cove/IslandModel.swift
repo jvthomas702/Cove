@@ -296,7 +296,7 @@ final class IslandModel: ObservableObject {
         case .approval:
             // Grows with the preview (a one-line command vs. an 8-line diff).
             let lines = CGFloat(max(approvals.first?.preview.lines.count ?? 1, 1))
-            return CGSize(width: max(n.width + 320, 500), height: n.height + min(124 + lines * 16, 250))
+            return CGSize(width: max(n.width + 320, 500), height: n.height + min(138 + lines * 16, 264))
         }
     }
 

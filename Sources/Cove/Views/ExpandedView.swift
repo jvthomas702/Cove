@@ -38,7 +38,7 @@ struct ExpandedView: View {
             HStack(spacing: 6) {
                 if model.config.quickTimers {
                     IconButton(systemImage: "timer", size: 12, hit: 28) { model.toggleTimerPicker() }
-                        .foregroundStyle(Theme.accent)
+                        .foregroundStyle(model.showsTimerTile ? Theme.accent : Theme.ink)
                         .help("Quick timer").accessibilityLabel("Quick timer")
                         .accessibilityIdentifier("timer.open")
                 }
@@ -47,8 +47,7 @@ struct ExpandedView: View {
             .frame(maxWidth: .infinity, alignment: .trailing)
             Color.clear.frame(width: model.notchSize.width)
             HStack(spacing: 6) {
-                IconButton(systemImage: "sparkles", size: 12, hit: 28) { model.openAIConnections() }
-                    .foregroundStyle(Theme.accent)
+                IconButton(systemImage: "link", size: 12, hit: 28) { model.openAIConnections() }
                     .help("Connect AI").accessibilityLabel("Connect AI")
                     .accessibilityIdentifier("ai.connect")
                 DeviceSettingsMenu()
@@ -56,7 +55,7 @@ struct ExpandedView: View {
                     .help("Cove settings").accessibilityLabel("Cove settings")
                     .accessibilityIdentifier("island.settings")
                 IconButton(systemImage: model.isPinnedOpen ? "pin.fill" : "pin", size: 12, hit: 28) { model.togglePinnedOpen() }
-                    .foregroundStyle(model.isPinnedOpen ? Theme.accent : Theme.inkSecondary)
+                    .foregroundStyle(model.isPinnedOpen ? Theme.accent : Theme.ink)
                     .help(model.isPinnedOpen ? "Unpin the notch" : "Keep the notch open")
                     .accessibilityLabel(model.isPinnedOpen ? "Unpin notch" : "Pin notch open")
                     .accessibilityIdentifier("notch.pin")
@@ -500,13 +499,14 @@ struct EventRow: View {
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .padding(.top, 7)
+        .padding(.bottom, live ? 12 : 7)
         // What's on now has water in it, as far across as you are through it. The rest just floats.
         .background {
             if live {
                 Tide(color: event.color,
                      progress: { $0.timeIntervalSince(event.start) / max(event.end.timeIntervalSince(event.start), 1) },
-                     level: { _ in 13 }, amplitude: 1.5, moving: true, strength: 0.8)
+                     level: { _ in 6 }, amplitude: 1.5, moving: true, strength: 0.8)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
             }
         }

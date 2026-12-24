@@ -34,6 +34,7 @@ struct VoiceView: View {
         .background(alignment: .bottom) {
             if voice.phase == .listening {
                 Tide(color: Theme.accent, level: { _ in 20 }, amplitude: 2 + 14 * CGFloat(min(max(voice.level, 0), 1)), moving: true)
+                    .padding(.horizontal, -IslandModel.ear)
                     .transition(.opacity)
             }
         }

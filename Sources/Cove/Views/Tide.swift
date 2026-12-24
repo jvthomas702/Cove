@@ -36,12 +36,12 @@ struct Tide: View {
 
     var body: some View {
         let animates = moving && !Theme.reduceMotion
-        // Reduce Motion: a flat line that steps once a second.
+        // Reduce Motion: the wave holds still and the picture steps once a second. Paused is flat either way.
         TimelineView(.animation(minimumInterval: Theme.reduceMotion ? 1 : 1.0 / 24, paused: !moving)) { timeline in
             TideSurface(color: color, progress: progress(timeline.date), level: level(timeline.date),
-                        amplitude: animates ? amplitude : 0, strength: strength,
+                        amplitude: moving ? amplitude : 0, strength: strength,
                         time: animates ? timeline.date.timeIntervalSinceReferenceDate : 0)
-                .animation(Theme.settle, value: animates)
+                .animation(Theme.settle, value: moving)
                 .animation(Theme.snappy, value: amplitude)
         }
         .animation(.easeInOut(duration: 0.6), value: color)

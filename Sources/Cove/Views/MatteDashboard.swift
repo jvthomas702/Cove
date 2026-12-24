@@ -38,7 +38,7 @@ struct HomePane: View {
         .frame(height: 140)
         // The water runs edge to edge, past the pane's margins, into the island's rounded corners.
         .background(alignment: .bottom) {
-            tide.frame(height: 56).padding(.horizontal, -14).padding(.bottom, -14)
+            tide.frame(height: 56).padding(.horizontal, -14 - IslandModel.ear).padding(.bottom, -14)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.matteDashboard")
@@ -504,7 +504,7 @@ struct DeviceSettingsMenu: View {
         } label: {
             Image(systemName: "slider.horizontal.3").font(.system(size: 12, weight: .semibold))
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .tint(Theme.isTerminal ? Theme.accent : Theme.ink).menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         .frame(width: 28, height: 28)
         .background {
             if Theme.buttonLook == .outline || Theme.isTerminal {
