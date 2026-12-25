@@ -157,13 +157,14 @@ struct AIWorkspacePane: View {
 
     var body: some View {
         VStack(spacing: 8) {
+            AIUsageView(model: model)
             if !model.aiActivities.isEmpty { AIWorkOverview(model: model) }
             AIWorkWidget(model: model)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             // Right under the conversation it continues; today's recap comes after.
             AgentComposer(model: model)
             if model.showsRecap {
-                AgentRecapList(model: model).frame(height: IslandModel.recapHeight)
+                AgentRecapList(model: model).frame(height: model.recapHeight)
             }
         }
     }

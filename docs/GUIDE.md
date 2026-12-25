@@ -20,7 +20,9 @@ College football shows games with at least one **Top 25** team by default; turn 
 
 ## AI work from apps and browser tabs
 
-Open the **AI** tab. Live AI work can temporarily replace a sports score beside the notch, then return to it when the work finishes; turn this off with **Show live AI work beside the notch**. The AI workspace shows a large Nori beside the selected session, observed phases down the left, live detail in the main card, and colored agent pills on the right. Click a pill to inspect that session; Open returns to its app or terminal. Clicking an AI activity in the matte dashboard opens this workspace. Phase history stays in memory, is bounded to 24 phases per session, and coalesces streaming reply updates. Only reported steps are shown. Turn off **Show Nori** to use agent glyphs instead.
+Open **AI** and pick a session next to **All**, **Live** or **Done**. Cove shows the conversation when available. Otherwise, it shows the latest details and a timestamped list of reported steps, newest first. Click **Open** to return to the app or terminal. You can also select an AI activity on Home to open its session.
+
+Cove keeps up to 24 steps per session in memory and combines streaming reply updates. Turn off **Show Nori** to use agent icons instead. Turn off **Show live AI work beside the notch** to keep your sports score visible while an agent works.
 
 ### Prompting from the AI tab
 
@@ -28,7 +30,7 @@ The box at the bottom of **AI** goes to the session you have selected. Claude Co
 
 - **While Claude is working**, your prompt waits and goes out when the turn ends. **Send now** skips the wait and **Edit** takes it back.
 - **If the session is still open in a terminal**, Cove continues it in a copy that starts with the whole conversation, because two programs writing one session can lose messages. The terminal keeps its own version and doesn't show what you do in the copy.
-- **Permission prompts** come to the notch as usual when Cove's Claude Code hooks are connected and approvals aren't off. Without them, Claude is refused whatever needs asking; **Continue in Terminal** opens the same conversation there.
+- **Permission prompts** come to the notch as usual when Cove's Claude Code hooks are connected and approvals aren't off. Use **Allow once** for this request or **Deny** to decline. If the preview is shortened, choose **In Terminal** to review the full request before deciding. **Always allow** appears only when Claude offers a rule for future requests. Without the hooks, use **Continue in Terminal** to handle permissions there.
 - **New Claude task** starts a session in the folder you pick and runs it here. **New Codex task** opens Codex in Terminal. **New cloud task** runs `claude --cloud <task>`, which starts a session on claude.ai for the folder's GitHub repo (push first: the cloud clones GitHub, not your checkout).
 
 Cove runs `claude -p --resume <session>` with your prompt on stdin, so it needs Claude Code signed in (`claude auth login`). Conversations and drafts stay in memory and are gone when Cove quits; Claude Code keeps its own transcript. ChatGPT, Gemini and claude.ai browser chats can be followed but not prompted.
@@ -36,6 +38,14 @@ Cove runs `claude -p --resume <session>` with your prompt on stdin, so it needs 
 - **ChatGPT desktop app:** turn on **Settings → Connections → ChatGPT desktop → Follow ChatGPT**, and grant Cove **Accessibility** in Permissions. Keep the chat window open. Cove reads only window titles and generation/composer button metadata; it does not read the app’s chat database, text-field contents, screenshots or hidden reasoning. Two consistent observations are required to start or finish work. If controls cannot be read, Cove reports that status rather than claiming a reply finished. Desktop tracking is a best-effort observer of visible windows; it cannot follow chats whose generation controls are not exposed, and UI updates may change those controls. Desktop completion opens the app to read the response rather than copying its contents.
 - **Browser tabs:** use **Settings → Connections → Browser chat tabs → Set up** to install the bundled Cove extension in Chrome, Arc, Brave or Edge. After a Cove update, reload the unpacked extension and refresh already-open chat tabs. The extension reports ChatGPT, Claude and Gemini generation status, live visible reply excerpts and completion. Turn off **Include reply previews** in its popup to send status and character counts instead. These events go only to Cove’s loopback server. A reply you watched finish stays in the widget quietly; the popup’s notification toggle controls whether it also shows a banner.
 - **Claude Code and Codex:** existing hooks/notify integration continues to appear in the same AI widget.
+
+The **Today** cards separate **Cloud** (cloud sessions and browser chats), **Desktop** (ChatGPT and connected Codex desktop chats) and **Terminal** (Claude Code and Codex CLI hooks). Each shows unique sessions observed by Cove, how many are live now, and token totals where available. Click a card to filter recent tasks; click it again or choose **Show all** to clear that source filter. The Live/Done/All task filter still applies.
+
+Session counts and reported tokens stay on this Mac across restarts for the current calendar day, even after old tasks leave the recent list. Repeated reports replace a session's totals instead of adding them again. Token totals cover the **whole reported session**, including earlier turns; they are not a measure of tokens spent only today, a bill, or remaining account quota. Claude Code transcripts currently provide these counts. Desktop controls, browser events and cloud PR monitoring do not provide token counts, so those cards show **Tokens —**. A **≥** marks a partial total. Hover over a card to see how many sessions reported tokens and the exact input and output counts. Tracking begins when Cove observes a session and does not backfill account history.
+
+Click **Account limits** for remaining quota and reset times, separate from session totals. Codex reads the signed-in CLI's [documented account rate-limit endpoint](https://learn.chatgpt.com/docs/app-server) using a short-lived local process; this never loads a chat or starts an agent turn. Install the Codex CLI and sign in with ChatGPT first. All reported quota buckets are shown, and **Refresh Codex** reads them again. API-key accounts and unsupported CLI versions may not report subscription quota.
+
+For Claude, click **Connect Claude limits**, then restart Claude Code and send a message. Cove wraps the [documented Claude Code status line](https://code.claude.com/docs/en/statusline), forwards only quota percentages and reset times to the local server, and runs your previous status line with its original input. Disconnect restores the original setting. Claude reports quota after responses on supported plans; it is not polled while idle. **Open Claude usage** opens the provider's usage page. These are account allowances, not separate cloud, desktop and terminal allowances. Reports show when they were received; once a reset time passes, Cove waits for a fresh report instead of assuming the allowance is full. Cove never reads or copies authentication credentials.
 
 ## Classes from D2L and Google Calendar
 
@@ -48,7 +58,21 @@ Timed sessions show as classes; assignments and "Availability Ends" items from D
 
 Calendars already in the Mac's Calendar app (Google added under System Settings → Internet Accounts, iCloud, Exchange) are read too, if you allow calendar access.
 
+## Call your Dot with “Hey Astra” or “Hey Dot”
+
+1. Set up [your Dot in ChatGPT](https://learn.chatgpt.com/docs/dots/channels) on the Mac and check that its phone button is available.
+2. Open **Cove → Settings → AI agents → ChatGPT Dot**, enable **Listen for “Hey Astra” or “Hey Dot”**, and allow Microphone and Speech Recognition. Allow Cove Accessibility access so it can press **Start call**.
+3. Say **“Hey Astra”** or **“Hey Dot”** and pause. Wait for the call to connect, then speak directly to Dot. End the call in ChatGPT.
+
+Dot uses the apps and computer access you’ve enabled in ChatGPT. Try “Summarize today’s unread mail,” “Draft a reply to the latest message and leave it unsent,” or “Find the most recent PDF in Downloads.” If Dot needs access, review the request in ChatGPT. Cove itself never receives the email or your spoken instructions from the call.
+
+The menu bar shows whether Cove is listening and lets you switch listening off. The Dot shortcut appears in **AI** and on **Home** when no track is loaded. **Call Dot** works with wake detection off. Without Accessibility, the button says **Open Dot**. Click the phone in ChatGPT to start the call, or choose **Set up** on Home to review permissions. If the phone button is unavailable to Cove, choose your Dot in ChatGPT and press the button yourself. Automatic calling depends on the English **Start call** control in the ChatGPT desktop app. Cove presses it once and checks for in-call controls. If Cove can’t confirm the call, check ChatGPT before trying again.
+
+Wake detection is off by default. When enabled, it keeps the microphone active and uses Apple's on-device English recognizer. Cove stores no wake audio or ambient transcript. It pauses for screen lock, sleep, fn dictation and, on macOS 14.2 or later, other apps recording audio. Anyone nearby can trigger either phrase. Cove releases the microphone before opening Dot. ChatGPT handles the call audio and any approvals. Turning off the wake phrase leaves a connected call running.
+
 ## Talk to Claude with fn
+
+Speech recognition includes developer terms such as **GitHub**, **Codex**, **Claude Code** and **ChatGPT**, plus your selected project folder and configured cloud repository names. Common split renderings such as “git hub” and “get hub” become “GitHub.” Add other names under **Settings → AI agents → Talk to Claude → Speech vocabulary**, separated by commas. Cove keeps up to 100 brief recognition hints and gives the recognizer a moment to finish after you release fn. Recognition continues to run on this Mac when supported.
 
 Hold **fn** (🌐), say what you want, and let go. The island shows your words as you speak, then Claude's answer as it's written. Ask a question ("what's in my Downloads from today?", "explain this error") or give it a task ("rename the screenshots on my Desktop by date"). Hold fn again within five minutes to follow up in the same conversation. Esc while you're talking cancels, and a quick tap of fn does nothing, so fn+arrow and the other fn shortcuts keep working.
 
@@ -139,7 +163,7 @@ Packaged Cove embeds Sparkle, with daily checks and automatic installation enabl
 
 ## Live Codex activity
 
-Codex's legacy completion notifier does not report ongoing work. For start, tool progress, approval waits and completion, use the [live lifecycle connection](docs/CODEX-LIVE.md). Preview it with `python3 scripts/connect-codex-live.py`, then install with `--install` and review/trust the new definitions through Codex `/hooks`. It sends only coarse activity metadata to local Cove and preserves existing hooks. It doesn't need Accessibility.
+Codex's legacy completion notifier does not report ongoing work. For start, tool progress, permission checks and completion, use the [live lifecycle connection](CODEX-LIVE.md). Preview it with `python3 scripts/connect-codex-live.py`, then install with `--install` and review/trust the new definitions through Codex `/hooks`. It sends only coarse activity metadata to local Cove and preserves existing hooks. It doesn't need Accessibility.
 
 ## Reply from the banner
 
@@ -147,4 +171,4 @@ A finished Claude Code session's done banner shows a **Reply…** field with a b
 
 ## Today's agent recap
 
-The **AI** tab shows a **Today** list under the selected task once a Claude Code or Codex run finishes: the project (or chat) name, the agent, how long it ran, how many files it changed, when it finished, and a green check or red cross. Files changed counts distinct files touched by Claude Code's Edit, Write and MultiEdit tools, as seen by Cove's PreToolUse hook (so an edit you then deny still counts); Codex doesn't report tool use, so its rows have no file count. Click a row to jump back to the terminal or app it ran in, just like its banner. The list survives restarts and starts over at midnight; it's saved as `AgentRecap.json` in Cove's Application Support folder. Turn it off in **Settings → AI agents → Today's agent recap**.
+The **AI** tab shows a **Completed runs** list below the prompt box once a Claude Code or Codex run finishes: the project (or chat) name, the agent, how long it ran, how many files it changed, when it finished, and a green check or red cross. Files changed counts distinct files touched by Claude Code's Edit, Write and MultiEdit tools, as seen by Cove's PreToolUse hook (so an edit you then deny still counts); Codex doesn't report tool use, so its rows have no file count. Click a row to jump back to the terminal or app it ran in, just like its banner. The list survives restarts and starts over at midnight; it's saved as `AgentRecap.json` in Cove's Application Support folder. Turn it off in **Settings → AI agents → Today's agent recap**.

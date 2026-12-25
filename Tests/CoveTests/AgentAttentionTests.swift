@@ -58,6 +58,44 @@ import XCTest
         XCTAssertEqual(model.activity("claude:s")?.state, .running)
         XCTAssertTrue(model.approvals.isEmpty)
     }
+    func testPermissionHookWithoutDesktopStateStaysQuiet() {
+        let model = model()
+        model.phoneNotify = { _ in XCTFail("An automatic review must not buzz the phone") }
+        let id = "codex:cli"
+        let review = CoveEvent(app: "com.openai.codex", id: id, title: "Project",
+                               body: "Codex · Waiting for approval", kind: "attention", source: "codex",
+                               phase: "Waiting for approval", silent: true)
+        model.ingest(review)
+        model.ingest(review)
+        XCTAssertEqual(model.activity(id)?.state, .running)
+        XCTAssertEqual(model.activity(id)?.phase, "Checking permissions")
+        XCTAssertNil(model.banner)
+        XCTAssertTrue(model.history.isEmpty)
+        model.ingest(CoveEvent(id: id, title: "Project", kind: "running", source: "codex", phase: "Working"))
+        XCTAssertEqual(model.activity(id)?.phase, "Working")
+    }
+
+    func testLengthOfReviewIsNotProofThatCodexNeedsTheUser() {
+        let model = model(), chats = model.codexChats
+        let chat = CodexChat(id: UUID().uuidString, title: "Project", folder: "/tmp")
+        chats.configureForTesting(chats: [chat]) { _, _, _, _ in XCTFail("Never answer approvals") }
+        let now = Date()
+        let review = CodexChatStatus(["type": "active", "activeFlags": ["waitingOnApproval"]])!
+        for elapsed in [0.0, 2.0, 30.0] {
+            chats.receive(id: chat.id, state: review, now: now.addingTimeInterval(elapsed))
+        }
+        XCTAssertNil(model.banner)
+        XCTAssertTrue(model.history.isEmpty)
+        let question = CodexChatStatus(["type": "active", "activeFlags": ["waitingOnUserInput", "waitingOnApproval"]])!
+        chats.receive(id: chat.id, state: question, now: now.addingTimeInterval(31))
+        XCTAssertNil(model.banner)
+        chats.receive(id: chat.id, state: question, now: now.addingTimeInterval(33))
+        XCTAssertEqual(model.banner?.style, .attention)
+        chats.receive(id: chat.id, state: review, now: now.addingTimeInterval(34))
+        XCTAssertNil(model.banner)
+        XCTAssertEqual(model.history.count, 1)
+    }
+
     func testDesktopWaitDebouncesAutomaticApprovalAndIncludesUserInput() {
         let model = model(), chats = model.codexChats
         let chat = CodexChat(id: UUID().uuidString, title: "Existing chat", folder: "/tmp")

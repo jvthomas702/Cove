@@ -49,9 +49,9 @@
 	<key>NSRemindersUsageDescription</key>
 	<string>Cove shows reminders with due dates (like assignments) in its Due Soon list.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Cove listens while you hold fn, so you can talk to Claude.</string>
+	<string>Cove uses the microphone while you hold fn for Claude or while hands-free calling is enabled to listen locally for your Dot wake phrase.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Cove turns what you say while holding fn into text for Claude. It runs on your Mac when your Mac supports it.</string>
+	<string>Cove recognizes “Hey Astra” or “Hey Dot” only on this Mac to start a Dot call. It also transcribes requests for Claude while you hold fn, locally when available.</string>
 	<key>NSDesktopFolderUsageDescription</key>
 	<string>Cove watches your Desktop for new screenshots and puts them on the shelf in the notch, and lists its files when you browse them in the Files tab.</string>
 	<key>NSDocumentsFolderUsageDescription</key>

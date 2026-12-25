@@ -38,12 +38,22 @@ final class UIFlowTests: XCTestCase {
 
     func testWidgetMenuAndQuietScreenshotPreserveChoice() {
         window.buttons["tab.ai"].click()
+        XCTAssertTrue(window.buttons["ai.dot.call"].waitForExistence(timeout: 5))
         XCTAssertTrue(text("Writing reply").waitForExistence(timeout: 5))
         window.buttons["Quiet screenshot"].click()
         XCTAssertTrue(window.scrollViews["ai.detail"].exists)
         XCTAssertTrue(text("Writing reply").exists)
         window.buttons["tab.home"].click()
         XCTAssertTrue(window.descendants(matching: .any).matching(identifier: "home.musicTile").firstMatch.waitForExistence(timeout: 5))
+    }
+
+    func testHomeDotSetupOpensTheVoiceControls() {
+        window.buttons["tab.home"].click()
+        XCTAssertTrue(window.buttons["home.dot.call"].waitForExistence(timeout: 5))
+        window.buttons["home.dot.settings"].click()
+        let settings = app.windows["Cove Settings"]
+        XCTAssertTrue(settings.buttons["astra.call"].waitForExistence(timeout: 8))
+        XCTAssertTrue(settings.descendants(matching: .any).matching(identifier: "astra.enabled").firstMatch.exists)
     }
 
     func testRealNotchPopupRemainsOpenOutsideIsland() {
@@ -173,6 +183,36 @@ final class UIFlowTests: XCTestCase {
         XCTAssertTrue(text("Reasoning").exists)
         let attachment = XCTAttachment(screenshot: window.screenshot())
         attachment.name = "AI task overview"; attachment.lifetime = .keepAlways; add(attachment)
+    }
+
+    func testUsageSourcesFilterRecentTasksAndCanBeCleared() {
+        window.descendants(matching: .any).matching(identifier: "ui.fixtures").firstMatch.click()
+        app.menuItems["Add usage sessions"].click()
+        window.buttons["tab.ai"].click()
+        for source in ["cloud", "desktop", "terminal"] {
+            XCTAssertTrue(window.buttons["ai.usage.\(source)"].waitForExistence(timeout: 5))
+        }
+        window.buttons["ai.usage.terminal"].click()
+        XCTAssertTrue(window.buttons["ai.task.claude:ui-terminal"].waitForExistence(timeout: 5))
+        XCTAssertFalse(window.buttons["ai.task.desktop:chatgpt:ui-desktop"].exists)
+        XCTAssertTrue(text("2k tokens").exists || text("1 session · 2k tokens").exists)
+        window.buttons["ai.usage.desktop"].click()
+        XCTAssertTrue(window.buttons["ai.task.desktop:chatgpt:ui-desktop"].waitForExistence(timeout: 5))
+        XCTAssertFalse(window.buttons["ai.task.claude:ui-terminal"].exists)
+        window.buttons["ai.usage.all"].click()
+        XCTAssertTrue(window.buttons["ai.task.claude:ui-terminal"].waitForExistence(timeout: 5))
+        let attachment = XCTAttachment(screenshot: window.screenshot())
+        attachment.name = "Usage by source"; attachment.lifetime = .keepAlways; add(attachment)
+    }
+
+    func testAccountLimitsShowRemainingQuotaAndResetTimes() {
+        window.buttons["tab.ai"].click()
+        window.buttons["ai.limits.open"].click()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "65% remaining", "65% remaining")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "80% remaining", "80% remaining")).firstMatch.exists)
+        XCTAssertTrue(app.buttons["ai.limits.refresh"].exists)
+        let attachment = XCTAttachment(screenshot: window.screenshot())
+        attachment.name = "Account limits and resets"; attachment.lifetime = .keepAlways; add(attachment)
     }
 
     func testShelfUndoRenameAndAnnotation() {

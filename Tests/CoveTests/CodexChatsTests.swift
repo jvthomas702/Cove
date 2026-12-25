@@ -4,6 +4,16 @@ import SQLite3
 
 @MainActor final class CodexChatsTests: XCTestCase {
     let chat = CodexChat(id: "11111111-1111-4111-8111-111111111111", title: "Cove updates", folder: "/tmp/Cove")
+    func testComposerIndicatesWhenTheSelectedChatIsAvailable() {
+        let chats = CodexChats()
+        chats.configureForTesting(chats: [chat]) { _, _, _, _ in XCTFail("A catalog update must not send") }
+        XCTAssertEqual(chats.status, "Sends to the selected chat.")
+        chats.setChats([])
+        XCTAssertEqual(chats.status, "Choose a local Codex chat.")
+        chats.setChats([chat])
+        XCTAssertEqual(chats.status, "Sends to the selected chat.")
+    }
+
     func testIdleSendUsesExactChatAndLiteralTextWithoutOverridingPermissions() async throws {
         let chats = CodexChats(); var requests: [(String, [String: Any])] = []
         chats.configureForTesting(chats: [chat]) { method, params, _, completion in

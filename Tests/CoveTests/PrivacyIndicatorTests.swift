@@ -26,6 +26,19 @@ import XCTest
         XCTAssertNil(use.dot)
     }
 
+    func testCoreSpeechDoesNotPauseWakeButAnotherRecorderStillDoes() {
+        let cove = CaptureReading(running: true, pid: me)
+        let speech = CaptureReading(running: true, pid: 12, speechService: true)
+        let local = MediaUse.reduce(cameras: [], microphones: [cove, speech], ownPID: me)
+        XCTAssertEqual(local.dot, .microphone)
+        XCTAssertFalse(local.blocksWakeListener)
+        for recorder in [CaptureReading(running: true, pid: 23), CaptureReading(running: true)] {
+            let call = MediaUse.reduce(cameras: [], microphones: [cove, speech, recorder], ownPID: me)
+            XCTAssertTrue(call.blocksWakeListener)
+            XCTAssertNotEqual(local, call)
+        }
+    }
+
     func testCameraWinsOverMicrophoneLikeTheIPhone() {
         XCTAssertEqual(MediaUse(camera: true, microphone: true).dot, .camera)
         XCTAssertEqual(MediaUse(camera: false, microphone: true).dot, .microphone)

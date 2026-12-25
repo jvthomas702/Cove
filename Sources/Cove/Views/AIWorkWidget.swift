@@ -1,7 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Selected session: companion and observed steps on the left, live detail on the right.
+/// Show the conversation when available. For agents that only send lifecycle
+/// updates, use the space for a timestamped activity log.
 struct AIWorkWidget: View {
     @ObservedObject var model: IslandModel
     @ObservedObject var prompts: SessionPrompter
@@ -16,116 +17,163 @@ struct AIWorkWidget: View {
     var body: some View {
         Group {
             if let activity = current {
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 9) {
-                        if model.config.buddy {
-                            Buddy(mood: activity.buddyMood, size: 54, badge: activity.agent)
-                                .frame(maxWidth: .infinity)
-                                .accessibilityIdentifier("ai.companion")
-                        } else {
-                            AgentTile(agent: activity.agent, animating: activity.isLive, size: 36)
-                                .frame(maxWidth: .infinity).padding(.vertical, 6)
-                        }
-                        Text(activity.title).font(Theme.Font.headline).lineLimit(2).help(activity.title)
-                        Text(activity.agent.displayName).font(Theme.Font.caption).foregroundStyle(Theme.inkSecondary)
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 9) {
-                                let steps = Array((model.aiSteps[activity.id] ?? []).suffix(4))
-                                ForEach(steps) { step in
-                                    HStack(spacing: 7) {
-                                        Image(systemName: step.state == .done ? "checkmark.circle.fill" : step.state == .failed ? "xmark.circle.fill" : step.state == .attention ? "hand.raised.fill" : "circle.fill")
-                                            .font(.system(size: step.state == .running ? 6 : 11))
-                                            .foregroundStyle(step.state == .failed ? Palette.red : step.state == .attention ? Palette.amber : step.id == steps.last?.id ? Theme.accent : Theme.inkTertiary)
-                                        Text(step.phase).font(Theme.Font.caption).lineLimit(1)
-                                            .foregroundStyle(step.id == steps.last?.id ? Theme.ink : Theme.inkSecondary)
-                                    }.help(step.detail)
-                                }
-                            }.frame(maxWidth: .infinity, alignment: .leading)
-                        }.accessibilityIdentifier("ai.steps")
-                    }.frame(width: 124)
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Circle().fill(statusColor(activity)).frame(width: 6, height: 6)
-                            Text(activity.phase ?? (activity.isLive ? "Working" : "Finished"))
-                                .font(Theme.Font.headline).lineLimit(1)
-                            Spacer(minLength: 0)
-                            Text(activity.originLabel).font(.system(size: 9)).foregroundStyle(Theme.inkTertiary)
-                        }
-                        if let tokens = activity.tokens {
-                            Text(tokens.short).font(Theme.Font.number).foregroundStyle(Theme.inkTertiary)
-                                .help("\(tokens.input.formatted()) in, \(tokens.output.formatted()) out")
-                                .accessibilityIdentifier("ai.tokens")
-                        }
-                        Divider().overlay(Theme.hairline)
-                        if prompts.conversations[activity.id]?.isEmpty == false || prompts.queued[activity.id] != nil {
-                            SessionConversation(model: model, prompts: prompts, activity: activity)
-                        } else { ScrollView {
-                            Text(activity.detail.isEmpty ? "Waiting for the next activity update" : activity.detail)
-                                .font(activity.agent == .claude || activity.agent == .codex ? Theme.Font.code : Theme.Font.body)
-                                .foregroundStyle(Theme.inkSecondary)
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .topLeading)
-                        }.accessibilityIdentifier("ai.detail") }
-                        HStack(spacing: 6) {
-                            if prompts.isRunning(activity.id) {
-                                Button { prompts.stop(activity.id) } label: { Label("Stop", systemImage: "stop.fill") }
-                                    .buttonStyle(PillButtonStyle())
-                                    .help("Stop this turn")
-                                    .accessibilityIdentifier("ai.stop")
-                            } else {
-                                Button(openTitle(activity)) { model.open(activity) }
-                                    .buttonStyle(PillButtonStyle())
-                                    .accessibilityIdentifier("ai.open")
-                            }
-                            if !activity.detail.isEmpty {
-                                IconButton(systemImage: "doc.on.doc", size: 10, hit: 24) {
-                                    NSPasteboard.general.clearContents()
-                                    let answer = prompts.conversations[activity.id]?.last { $0.role == .agent }?.text
-                                    NSPasteboard.general.setString(answer ?? activity.detail, forType: .string)
-                                }
-                                .help("Copy this update").accessibilityLabel("Copy update").accessibilityIdentifier("ai.copy")
-                            }
-                            Spacer()
-                            TimelineView(.periodic(from: .now, by: 1)) { context in
-                                Text(formatDuration((activity.finishedAt ?? context.date).timeIntervalSince(activity.startedAt)))
-                                    .font(Theme.Font.number).foregroundStyle(Theme.inkTertiary)
-                            }
-                        }
+                VStack(alignment: .leading, spacing: 9) {
+                    header(activity)
+                    Rectangle().fill(Theme.hairline).frame(height: 1)
+                    if prompts.conversations[activity.id]?.isEmpty == false || prompts.queued[activity.id] != nil {
+                        SessionConversation(model: model, prompts: prompts, activity: activity)
+                    } else {
+                        details(activity)
                     }
-                    .padding(10)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .background(RoundedRectangle(cornerRadius: Theme.Radius.row).fill(Theme.background))
-                }.id(activity.id).transition(.opacity)
+                }
+                .id(activity.id)
+                .transition(.opacity)
             } else {
-                HStack(spacing: 20) {
-                    if model.config.buddy { Buddy(mood: .sleepy, size: 54, animating: false) }
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(emptyTitle).font(Theme.Font.title)
-                        Text(model.aiActivities.isEmpty ? "Type a task below, or connect an agent or chat app to follow its work." : "Switch to All to see your other tasks.")
-                            .font(Theme.Font.body).foregroundStyle(Theme.inkSecondary)
-                        if model.aiActivities.isEmpty {
-                            Text(model.desktopAITrackingStatus).font(Theme.Font.caption).foregroundStyle(Theme.inkTertiary)
-                        }
-                        Button(model.aiActivities.isEmpty ? "Connect AI" : "Show all tasks") {
-                            if model.aiActivities.isEmpty { model.openAIConnections() }
-                            else { model.aiActivityFilter = .all }
-                        }
-                            .buttonStyle(PillButtonStyle()).accessibilityIdentifier("ai.emptyAction")
-                    }
-                }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-                    .accessibilityElement(children: .contain).accessibilityIdentifier("ai.empty")
+                empty
             }
         }
-        .padding(10)
+        .padding(.horizontal, 14).padding(.vertical, 11)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: Theme.Radius.card).fill(Theme.surface))
-        .animation(.easeOut(duration: Theme.reduceMotion ? 0.10 : 0.16), value: current?.id)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surface))
+        .animation(Theme.snappy, value: current?.id)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("ai.session")
     }
 
+    private func header(_ activity: Activity) -> some View {
+        HStack(spacing: 10) {
+            if model.config.buddy {
+                Buddy(mood: activity.buddyMood, size: 40, badge: activity.agent)
+                    .accessibilityIdentifier("ai.companion")
+            } else {
+                AgentTile(agent: activity.agent, animating: activity.isLive, size: 36)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(activity.title).font(Theme.Font.title).foregroundStyle(Theme.ink).help(activity.title)
+                HStack(spacing: 6) {
+                    Text(activity.agent.displayName)
+                    Text("·")
+                    Text(activity.originLabel)
+                    if let tokens = activity.tokens {
+                        Text("·")
+                        Text(tokens.short)
+                            .help("\(tokens.input.formatted()) in, \(tokens.output.formatted()) out")
+                            .accessibilityIdentifier("ai.tokens")
+                    }
+                }.font(Theme.Font.body).foregroundStyle(Theme.inkSecondary)
+            }
+            Spacer(minLength: 0)
+            HStack(spacing: 6) {
+                Circle().fill(statusColor(activity)).frame(width: 6, height: 6)
+                Text(activity.headerStatus)
+                    .font(Theme.Font.section).foregroundStyle(statusColor(activity))
+                    .help(activity.phase ?? activity.detail)
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    Text(formatDuration((activity.finishedAt ?? context.date).timeIntervalSince(activity.startedAt)))
+                        .font(Theme.Font.number).foregroundStyle(Theme.inkSecondary)
+                }
+            }.layoutPriority(1)
+            if !activity.detail.isEmpty {
+                IconButton(systemImage: "doc.on.doc", size: 11, hit: 26) {
+                    let answer = prompts.conversations[activity.id]?.last { $0.role == .agent }?.text
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(answer ?? activity.detail, forType: .string)
+                }
+                .help("Copy this update").accessibilityLabel("Copy update").accessibilityIdentifier("ai.copy")
+            }
+            if prompts.isRunning(activity.id) {
+                Button { prompts.stop(activity.id) } label: { Label("Stop", systemImage: "stop.fill") }
+                    .buttonStyle(PillButtonStyle(tint: Palette.red))
+                    .help("Stop this turn").accessibilityIdentifier("ai.stop")
+            } else {
+                Button(openTitle(activity)) { model.open(activity) }
+                    .buttonStyle(PillButtonStyle()).accessibilityIdentifier("ai.open")
+            }
+        }.lineLimit(1)
+    }
+
+    private func details(_ activity: Activity) -> some View {
+        let steps = model.aiSteps[activity.id] ?? []
+        let logOnly = activity.isPhaseOnly && !steps.isEmpty
+        return HStack(alignment: .top, spacing: 14) {
+            if !logOnly {
+                ScrollView {
+                    Text(activity.detail.isEmpty ? "Waiting for the next activity update" : activity.detail)
+                        .font(.system(size: 12, design: Theme.isTerminal ? .monospaced : .default))
+                        .foregroundStyle(Theme.ink)
+                        .lineSpacing(3).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                }.accessibilityIdentifier("ai.detail")
+                if !steps.isEmpty { Rectangle().fill(Theme.hairline).frame(width: 1) }
+            }
+            if !steps.isEmpty {
+                activityLog(steps, tint: statusColor(activity))
+                    .frame(width: logOnly ? nil : 211)
+            }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func activityLog(_ steps: [AIActivityStep], tint: Color) -> some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(steps.reversed()) { step in
+                    let latest = step.id == steps.last?.id
+                    HStack(spacing: 8) {
+                        Image(systemName: symbol(for: step.state))
+                            .font(.system(size: step.state == .running ? 6 : 10))
+                            .frame(width: 10)
+                            .foregroundStyle(latest ? tint : Theme.inkTertiary)
+                        Text(step.phase).font(Theme.Font.body).lineLimit(1)
+                            .foregroundStyle(latest ? Theme.ink : Theme.inkSecondary)
+                        Spacer(minLength: 0)
+                        Text(step.date, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute().second())
+                            .font(Theme.Font.number).foregroundStyle(Theme.inkSecondary)
+                            .fixedSize()
+                    }
+                    .frame(height: 23)
+                    .help(step.detail)
+                }
+            }
+        }
+        .accessibilityIdentifier("ai.steps")
+    }
+
+    private func symbol(for state: ActivityState) -> String {
+        switch state {
+        case .failed: return "xmark.circle.fill"
+        case .attention: return "hand.raised.fill"
+        case .done: return "checkmark.circle.fill"
+        case .running: return "circle.fill"
+        }
+    }
+
+    private var empty: some View {
+        HStack(spacing: 18) {
+            if model.config.buddy { Buddy(mood: .sleepy, size: 54, animating: false) }
+            VStack(alignment: .leading, spacing: 7) {
+                Text(emptyTitle).font(Theme.Font.title)
+                Text(model.aiActivities.isEmpty ? "Start a task below or connect an agent." : "Clear your filters to see the other sessions.")
+                    .font(Theme.Font.body).foregroundStyle(Theme.inkSecondary)
+                if model.aiActivities.isEmpty {
+                    Text(model.desktopAITrackingStatus).font(Theme.Font.caption).foregroundStyle(Theme.inkSecondary)
+                }
+                Button(model.aiActivities.isEmpty ? "Connect AI" : "Show all tasks") {
+                    if model.aiActivities.isEmpty { model.openAIConnections() }
+                    else { model.aiActivityFilter = .all; model.aiUsageSourceFilter = nil }
+                }.buttonStyle(PillButtonStyle()).accessibilityIdentifier("ai.emptyAction")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain).accessibilityIdentifier("ai.empty")
+    }
+
     private func statusColor(_ activity: Activity) -> Color {
-        activity.state == .failed ? Palette.red : activity.state == .attention ? Palette.amber : Theme.accent
+        switch activity.state {
+        case .failed: return Palette.red
+        case .attention: return Palette.amber
+        case .done: return Palette.codex
+        case .running: return Theme.accent
+        }
     }
 
     private func openTitle(_ activity: Activity) -> String {
@@ -135,7 +183,26 @@ struct AIWorkWidget: View {
 
     private var emptyTitle: String {
         if model.aiActivities.isEmpty { return "Ready for your next task" }
+        if let source = model.aiUsageSourceFilter { return "No recent \(source.title.lowercased()) tasks" }
         return model.aiActivityFilter == .live ? "Nothing working right now" : "No finished tasks yet"
+    }
+}
+
+extension Activity {
+    var headerStatus: String {
+        if state == .running && isPhaseOnly { return "Live" }
+        if let phase, !phase.isEmpty { return phase }
+        switch state {
+        case .running: return "Working"
+        case .done: return "Finished"
+        case .attention: return "Needs input"
+        case .failed: return "Failed"
+        }
+    }
+
+    var isPhaseOnly: Bool {
+        guard let phase, !phase.isEmpty else { return false }
+        return detail == phase || detail == "\(agent.displayName) · \(phase)"
     }
 }
 
@@ -159,7 +226,7 @@ struct AIWorkOverview: View {
             HStack(spacing: 2) {
                 ForEach(AIActivityFilter.allCases, id: \.self) { filter in
                     Button { model.aiActivityFilter = filter } label: {
-                        Text(filter.rawValue).font(Theme.Font.caption)
+                        Text(filter.rawValue).font(Theme.Font.body.weight(.medium))
                             .foregroundStyle(model.aiActivityFilter == filter ? Theme.ink : Theme.inkSecondary)
                             .padding(.horizontal, 8).frame(height: 24)
                             .background {
@@ -180,16 +247,16 @@ struct AIWorkOverview: View {
                     ForEach(Array(visible.enumerated()), id: \.element.id) { index, activity in
                         Button { model.selectAIActivity(activity) } label: {
                             HStack(spacing: 6) {
-                                AIAgentAvatar(activity: activity, showBuddy: model.config.buddy, size: 20)
+                                AIAgentAvatar(activity: activity, showBuddy: false, size: 19)
                                 // The task, not just the agent: three Claude Code sessions shouldn't read alike.
-                                Text(model.sessionTitle(activity)).font(Theme.Font.caption.weight(.semibold))
+                                Text(model.sessionTitle(activity)).font(Theme.Font.body.weight(.medium))
                                     .foregroundStyle(Theme.ink).lineLimit(1).frame(maxWidth: 120, alignment: .leading)
                                 Circle().fill(statusColor(activity)).frame(width: 5, height: 5)
                             }
                             .padding(.leading, 3).padding(.trailing, 9).frame(height: 28)
-                            .background(RoundedRectangle(cornerRadius: Theme.isTerminal ? 3 : 14)
+                            .background(RoundedRectangle(cornerRadius: Theme.isTerminal ? 3 : 12, style: .circular)
                                 .fill(activity.id == selectedID ? Theme.surfaceRaised : Theme.surface))
-                            .overlay { RoundedRectangle(cornerRadius: Theme.isTerminal ? 3 : 14)
+                            .overlay { RoundedRectangle(cornerRadius: Theme.isTerminal ? 3 : 12, style: .circular)
                                 .strokeBorder(activity.id == selectedID ? Theme.accent.opacity(0.5) : Theme.hairline, lineWidth: 1) }
                             .contentShape(Rectangle())
                         }
@@ -200,7 +267,7 @@ struct AIWorkOverview: View {
                         .entrance(index)
                     }
                     if visible.isEmpty {
-                        Text(model.aiActivityFilter == .live ? "No agents are working" : model.aiActivityFilter == .finished ? "No recent finished tasks" : "Connect an agent to see it here")
+                        Text("No matching sessions")
                             .font(Theme.Font.caption).foregroundStyle(Theme.inkSecondary)
                     }
                 }

@@ -17,7 +17,17 @@ struct HomePane: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 24) {
-                MusicTile(model: model).frame(maxWidth: .infinity).entrance(0)
+                Group {
+                    if model.nowPlaying == nil {
+                        DotControls(model: model, astra: model.astra, home: true)
+                    } else {
+                        MusicTile(model: model)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("home.musicTile")
+                .entrance(0)
                 Group {
                     if model.showsTimerTile {
                         QuickTimerTile(model: model).frame(maxWidth: .infinity)
@@ -151,7 +161,7 @@ private struct MusicTile: View {
         .padding(.top, 6)
         .animation(.easeInOut(duration: 0.6), value: model.accent)
         .modifier(FloatingTile())
-        .accessibilityIdentifier("home.musicTile")
+        .accessibilityIdentifier("home.playback")
     }
 
     private var artwork: some View {
@@ -266,7 +276,7 @@ private struct MatteContextTile: View {
                 }
             default:
                 HStack {
-                    Text("Activity").font(Theme.Font.headline)
+                    Text("Activity").font(Theme.Font.title)
                     if !model.activities.isEmpty {
                         Text("\(model.activities.count)").font(.system(size: 9, weight: .bold))
                             .foregroundStyle(Theme.accent).padding(.horizontal, 5).padding(.vertical, 2)
@@ -277,7 +287,7 @@ private struct MatteContextTile: View {
                 if model.activities.isEmpty {
                     Text(model.history.first?.title ?? "All quiet for now")
                         .font(Theme.Font.body).lineLimit(1)
-                    Text(model.history.first?.body ?? "Connected tasks and notifications appear here")
+                    Text(model.history.first?.body ?? "Tasks and notifications appear here")
                         .font(Theme.Font.caption).foregroundStyle(Theme.inkSecondary).lineLimit(1)
                     Spacer(minLength: 0)
                     Button("Connections") { model.openAIConnections() }

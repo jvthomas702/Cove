@@ -28,6 +28,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var trustTimer: Timer?
     private var statusItem: NSStatusItem!
     private var statusLine: NSMenuItem!
+    private var astraItem: NSMenuItem!
+    private var astraStatus: NSMenuItem!
     private var hideItem: NSMenuItem!
     private var hiddenUntil: Date?
     private var unhideTimer: Timer?
@@ -103,7 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if config.bluetoothBattery { startBluetooth() }
         if config.phoneRelay { startPhone(config) }
         settingsController.onPhoneTest = { [weak self] in self?.sendPhoneTest() }
-        if config.privacyIndicator { startMediaUse() }
+        if config.privacyIndicator || config.heyAstra { startMediaUse() }
 
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
@@ -126,6 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         })
 
         buildStatusItem()
+        configureAstra()
         if !debugAPI { updater.start() }
         if !debugAPI { openAtLoginOnce() }
         welcomeIfNeeded()
@@ -147,6 +150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         actions?.stop()
         clipboard?.stop()
         bluetooth?.stop()
+        model.astra.setEnabled(false)
         mediaUse?.stop()
         hotKeys.stop()
         fnKey.stop()
@@ -350,8 +354,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if new.bluetoothBattery != old.bluetoothBattery {
             if new.bluetoothBattery { startBluetooth() } else { bluetooth?.stop(); bluetooth = nil }
         }
-        if new.privacyIndicator != old.privacyIndicator {
-            if new.privacyIndicator { startMediaUse() } else { stopMediaUse() }
+        if new.privacyIndicator != old.privacyIndicator || new.heyAstra != old.heyAstra {
+            if new.privacyIndicator || new.heyAstra { startMediaUse() } else { stopMediaUse() }
+        }
+        if new.heyAstra != old.heyAstra {
+            astraItem.state = new.heyAstra ? .on : .off
+            model.astra.setEnabled(new.heyAstra)
         }
         if new.hud != old.hud {
             stopHUD()
@@ -432,6 +440,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case ("POST", "/hook/claude"):
             agents.handleClaude(exchange.body)
             exchange.respond(200, ok)
+        case ("POST", "/usage/claude"):
+            let accepted = model.accountLimits.receiveClaude(exchange.body)
+            exchange.respond(accepted ? 200 : 400, accepted ? ok : #"{"error":"invalid quota payload"}"#)
         case ("POST", "/hook/claude/permission"):
             agents.handlePermission(exchange) // answers later, when you click
         case ("POST", "/hook/codex"):
@@ -597,7 +608,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startMediaUse() {
         guard mediaUse == nil else { return }
         let monitor = MediaUseMonitor()
-        monitor.onChange = { [weak self] use in self?.model.setMediaUse(use) }
+        monitor.onChange = { [weak self] use in
+            self?.model.setMediaUse(use)
+            // Only process-level readings can distinguish our own listener from another app.
+            if #available(macOS 14.2, *) { self?.model.astra.setMicrophoneBusy(use.blocksWakeListener) }
+        }
         monitor.start()
         mediaUse = monitor
     }
@@ -606,6 +621,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mediaUse?.stop()
         mediaUse = nil
         model.setMediaUse(MediaUse())
+        model.astra.setMicrophoneBusy(false)
+    }
+
+    private func configureAstra() {
+        model.astra.onState = { [weak self] state in
+            guard let self else { return }
+            self.astraStatus.title = state.label
+            self.model.astraStateChanged()
+        }
+        let center = NSWorkspace.shared.notificationCenter
+        let events: [(Notification.Name, Astra.PauseReason, Bool)] = [
+            (NSWorkspace.willSleepNotification, .sleep, true),
+            (NSWorkspace.didWakeNotification, .sleep, false),
+            (NSWorkspace.sessionDidResignActiveNotification, .inactive, true),
+            (NSWorkspace.sessionDidBecomeActiveNotification, .inactive, false)
+        ]
+        for (event, reason, paused) in events {
+            observers.append(center.addObserver(forName: event, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.model.astra.setPaused(reason, paused) }
+            })
+        }
+        for name in ["com.apple.screenIsLocked", "com.apple.screenIsUnlocked"] {
+            observers.append(DistributedNotificationCenter.default().addObserver(
+                forName: Notification.Name(name), object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.model.astra.setPaused(.locked, name == "com.apple.screenIsLocked") }
+            })
+        }
+        model.astra.setEnabled(model.config.heyAstra)
     }
 
     private func startScreenshots() {
@@ -716,6 +760,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusLine.isEnabled = false
         menu.addItem(statusLine)
         menu.addItem(.separator())
+        astraStatus = NSMenuItem(title: model.astra.state.label, action: nil, keyEquivalent: "")
+        menu.addItem(astraStatus)
+        astraItem = addItem(to: menu, "Listen for “Hey Astra” or “Hey Dot”", #selector(toggleAstra))
+        astraItem.state = model.config.heyAstra ? .on : .off
+        addItem(to: menu, "Call my Dot", #selector(callDot))
+        menu.addItem(.separator())
         addItem(to: menu, "Settings…", #selector(openSettingsFromMenu), key: ",")
         addItem(to: menu, "Set Up Cove…", #selector(openWelcomeFromMenu))
         addItem(to: menu, "Check for Updates…", #selector(checkForUpdates))
@@ -756,6 +806,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func checkForUpdates() { updater.check() }
+    @objc private func callDot() { model.astra.callDot() }
+    @objc private func toggleAstra() {
+        var config = model.config
+        config.heyAstra.toggle()
+        updateConfig(config)
+    }
     @objc private func togglePinFromMenu() { model.togglePinnedOpen() }
     @objc private func openSettingsFromMenu() { openSettings() }
     @objc private func runDemoFromMenu() { runDemo() }

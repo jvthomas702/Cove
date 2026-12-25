@@ -50,12 +50,20 @@ struct CodexChatStatus: Equatable {
         self.type = type
         flags = object["activeFlags"] as? [String] ?? []
     }
-    var needsYou: Bool { type == "active" && flags.contains(where: { ["waitingOnApproval", "waitingOnUserInput"].contains($0) }) }
-    var phase: String { flags.contains("waitingOnUserInput") ? "Waiting for your answer" : needsYou ? "Waiting for approval" : "Working" }
+    // An approval may be handled entirely by Codex's automatic reviewer. Only a
+    // user-input request tells us the person at the keyboard has to respond.
+    var needsYou: Bool { type == "active" && flags.contains("waitingOnUserInput") }
+    var checkingPermission: Bool { type == "active" && !needsYou && flags.contains("waitingOnApproval") }
+    static let reviewPhase = "Checking permissions"
+    var phase: String { needsYou ? "Waiting for your answer" : checkingPermission ? Self.reviewPhase : "Working" }
 }
 
 @MainActor final class CodexChats: ObservableObject {
-    @Published var selectedID = ""
+    @Published var selectedID = "" {
+        didSet {
+            if oldValue != selectedID && !sending && !catalogUnavailable { status = readyStatus }
+        }
+    }
     @Published var prompt = ""
     @Published private(set) var chats: [CodexChat] = []
     @Published private(set) var status = "Choose a local Codex chat."
@@ -66,7 +74,10 @@ struct CodexChatStatus: Equatable {
     var sendRequest: ((String, [String: Any], Int, @escaping (Result<[String: Any], Error>) -> Void) -> Void)?
     private var connection: CodexDesktopConnection?
     private var catalogUnavailable = false
-    private var readyStatus: String { connected ? "Sends to the selected chat. Working chats receive a follow-up." : "Open Codex to connect. Your draft stays here." }
+    private var readyStatus: String {
+        guard connected else { return "Open Codex to connect. Your draft stays here." }
+        return selectedChat == nil ? "Choose a local Codex chat." : "Sends to the selected chat."
+    }
     private var states: [String: CodexChatStatus] = [:]
     private var delivered: [String: CodexChatStatus] = [:]
     private var waits: [String: Date] = [:]
@@ -101,23 +112,28 @@ struct CodexChatStatus: Equatable {
         }
     }
     func setChats(_ chats: [CodexChat]) {
+        let hadSelection = selectedChat != nil
         self.chats = chats
         let ids = Set(chats.map(\.id))
         states = states.filter { ids.contains($0.key) }
         delivered = delivered.filter { ids.contains($0.key) }
         waits = waits.filter { ids.contains($0.key) }
         // A disappeared destination never silently changes to another chat.
-        if selectedID.isEmpty { selectedID = chats.first?.id ?? "" }
+        if selectedID.isEmpty {
+            selectedID = chats.first?.id ?? ""
+        } else if hadSelection != (selectedChat != nil) && !sending && !catalogUnavailable {
+            status = readyStatus
+        }
     }
     func configureForTesting(chats: [CodexChat], send: @escaping (String, [String: Any], Int, @escaping (Result<[String: Any], Error>) -> Void) -> Void) {
-        setChats(chats); connected = true; sendRequest = send
+        connected = true; setChats(chats); sendRequest = send
     }
     func receive(id: String, state: CodexChatStatus, now: Date = Date()) {
         guard let chat = chats.first(where: { $0.id == id }) else { return }
         states[id] = state
         if state.needsYou {
             let start = waits[id] ?? now; waits[id] = start
-            // Automatic approval may briefly enter a waiting state. Require a sustained wait.
+            // Avoid ringing for a question already answered in the desktop app.
             guard now.timeIntervalSince(start) >= 1.5 else { return }
         } else { waits[id] = nil }
         guard delivered[id] != state else { return }

@@ -1,5 +1,6 @@
 import CoreAudio
 import CoreMediaIO
+import Darwin
 import Foundation
 
 // MARK: - State (pure)
@@ -16,12 +17,16 @@ struct CaptureReading: Equatable {
     var running: Bool
     /// The process doing the capturing, when known (audio processes on macOS 14.2+).
     var pid: pid_t? = nil
+    var speechService = false
 }
 
 /// Whether any camera or microphone is in use right now.
 struct MediaUse: Equatable {
     var camera = false
     var microphone = false
+    // Keep the privacy indicator accurate, even for the system speech service.
+    var speechServiceOnly = false
+    var blocksWakeListener: Bool { microphone && !speechServiceOnly }
 
     /// The camera wins when both are on, as on the iPhone.
     var dot: PrivacyDot? {
@@ -33,7 +38,9 @@ struct MediaUse: Equatable {
     /// Folds the raw readings into what's in use. Cove's own process never counts.
     static func reduce(cameras: [CaptureReading], microphones: [CaptureReading], ownPID: pid_t) -> MediaUse {
         func inUse(_ readings: [CaptureReading]) -> Bool { readings.contains { $0.running && $0.pid != ownPID } }
-        return MediaUse(camera: inUse(cameras), microphone: inUse(microphones))
+        let recording = inUse(microphones)
+        return MediaUse(camera: inUse(cameras), microphone: recording,
+                        speechServiceOnly: recording && !inUse(microphones.filter { !$0.speechService }))
     }
 }
 
@@ -154,14 +161,25 @@ final class MediaUseMonitor {
             if !processes.isEmpty {
                 watchAudio(processes, kAudioProcessPropertyIsRunningInput)
                 return processes.map { process in
-                    CaptureReading(running: audioUInt32(process, kAudioProcessPropertyIsRunningInput) != 0,
-                                   pid: audioPID(process))
+                    let running = audioUInt32(process, kAudioProcessPropertyIsRunningInput) != 0
+                    let pid = audioPID(process)
+                    return CaptureReading(running: running, pid: pid,
+                                          speechService: running && isSpeechService(pid))
                 }
             }
         }
         let inputs = audioObjects(kAudioHardwarePropertyDevices).filter(hasInput)
         watchAudio(inputs, kAudioDevicePropertyDeviceIsRunningSomewhere)
         return inputs.map { CaptureReading(running: audioUInt32($0, kAudioDevicePropertyDeviceIsRunningSomewhere) != 0) }
+    }
+
+    // Apple's on-device recognizer can open its own input stream alongside AVAudioEngine.
+    // Suspending recognition for that stream makes it repeatedly stop and restart.
+    private func isSpeechService(_ pid: pid_t?) -> Bool {
+        guard let pid, pid > 0, pid != ownPID else { return false }
+        var path = [CChar](repeating: 0, count: 4096)
+        guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { return false }
+        return String(cString: path) == "/System/Library/PrivateFrameworks/CoreSpeech.framework/corespeechd"
     }
 
     private func audioObjects(_ selector: AudioObjectPropertySelector) -> [AudioObjectID] {

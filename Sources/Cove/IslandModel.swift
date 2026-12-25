@@ -99,8 +99,10 @@ final class IslandModel: ObservableObject {
     private var composerChosen = false
     let sessionPrompts = SessionPrompter()
     let cloudAgents = CloudAgents()
+    let accountLimits = AccountLimits()
     /// Hold fn to talk to Claude (see VoiceAssistant).
     let voice = VoiceAssistant()
+    let astra = Astra()
     let fileBrowser = FileBrowser()
     @Published var filesMode: FilesMode = .shelf { didSet { recompute() } }
     /// A conversion is running (the Convert menus show a spinner and stay disabled).
@@ -113,6 +115,9 @@ final class IslandModel: ObservableObject {
     @Published private(set) var lastExtensionEvent: Date?
     @Published var selectedAIActivityID: String?
     @Published var aiActivityFilter: AIActivityFilter = .all
+    @Published var aiUsageSourceFilter: AIUsageSource?
+    @Published private(set) var aiUsage: AIUsage
+    private let usageStore: AIUsageStore
     @Published var desktopAIStatus = "Checking ChatGPT app…"
     /// GitHub Actions sign-in and what's being watched (Settings → Connections).
     @Published var ciStatus: GitHubActionsMonitor.Status?
@@ -219,13 +224,16 @@ final class IslandModel: ObservableObject {
     ]
 
     init(config: CoveConfig, sports: SportsMonitor? = nil, shelfStore: ShelfStore? = nil, ciClient: CIActionClient? = nil,
-         recapStore: AgentRecapStore? = nil, timerStore: QuickTimerStore? = nil) {
+         recapStore: AgentRecapStore? = nil, timerStore: QuickTimerStore? = nil, usageStore: AIUsageStore? = nil) {
         self.shelfStore = shelfStore ?? ShelfStore()
         self.ciClient = ciClient ?? CIActionClient()
         self.timerStore = timerStore ?? QuickTimerStore()
         let recapStore = recapStore ?? AgentRecapStore()
         self.recapStore = recapStore
         self.recap = recapStore.load()
+        let usageStore = usageStore ?? AIUsageStore()
+        self.usageStore = usageStore
+        self.aiUsage = usageStore.load()
         self.config = config
         Theme.style = config.islandTheme
         Theme.buttonLook = config.buttonLook
@@ -254,28 +262,46 @@ final class IslandModel: ObservableObject {
         agentLauncher.agent = .claude
         voice.config = { [weak self] in self?.config ?? CoveConfig() }
         voice.onChange = { [weak self] in
+            if let self { self.astra.setClaudeBusy(self.voice.isActive) }
             self?.objectWillChange.send()
             self?.recompute()
+        }
+        astra.onResult = { [weak self] result in
+            self?.show(Banner(title: "ChatGPT Dot",
+                              body: result.message, style: .info, icon: .symbol("phone.fill", Palette.green),
+                              duration: 6, logged: false, source: "ChatGPT Dot"))
         }
         codexChats.onState = { [weak self] chat, status in
             guard let self else { return }
             let id = "codex:\(chat.id)"
             if status.needsYou {
+                if self.activity(id) == nil {
+                    self.agentStarted(id: id, agent: .codex, title: chat.title, detail: status.phase, ownerApp: "com.openai.codex")
+                }
                 self.agentAttention(id: id, agent: .codex, title: chat.title, message: status.phase + ". Open this chat in Codex.")
+            } else if status.checkingPermission {
+                self.codexReview(id: id, title: chat.title)
             } else if status.type == "active" {
                 self.agentStarted(id: id, agent: .codex, title: chat.title, detail: "Codex is working", ownerApp: "com.openai.codex")
             } else if self.activity(id)?.isLive == true {
                 self.agentFinished(id: id, agent: .codex, title: chat.title, summary: "Turn ended", failed: status.type == "systemError", notify: false)
             }
+            if var activity = self.activity(id), activity.ownerApp != "com.openai.codex" {
+                activity.ownerApp = "com.openai.codex"
+                self.put(activity)
+            }
         }
         codexChats.onDisconnect = { [weak self] in
             guard let self else { return }
-            for a in self.activities where a.id.hasPrefix("codex:") && a.state == .attention {
+            for a in self.activities where a.id.hasPrefix("codex:") &&
+                (a.state == .attention || a.phase == CodexChatStatus.reviewPhase) {
                 self.agentUpdate(id: a.id, agent: .codex, title: a.title, detail: "Connection unavailable — check Codex", phase: "Status unavailable")
             }
         }
         loadShelf()
         restoreTimer()
+        // Establish the real closed width (including Nori) before the first hover.
+        recompute()
         pruneTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.prune() }
         }
@@ -299,7 +325,7 @@ final class IslandModel: ObservableObject {
             // Narrow and short, like the iPhone island opened: just wide enough for the tabs and buttons.
             let width = min(max(n.width + 440, 620), availableIslandWidth)
             if tab == .home { return CGSize(width: width, height: n.height + 162) }
-            if tab == .ai { return CGSize(width: width, height: n.height + 346 + (showsRecap ? Self.recapHeight + 8 : 0)) }
+            if tab == .ai { return CGSize(width: width, height: n.height + 346 + Self.usageHeight + 8 + (showsRecap ? recapHeight + 8 : 0)) }
             if tab == .sports { return CGSize(width: width, height: n.height + 280) }
             if tab == .shelf, filesMode == .browse { return CGSize(width: width, height: n.height + 280) }
             // Tall enough for a whole row of thumbnails with their names (one row, or two when there are more).
@@ -314,7 +340,8 @@ final class IslandModel: ObservableObject {
         case .approval:
             // Grows with the preview (a one-line command vs. an 8-line diff).
             let lines = CGFloat(max(approvals.first?.preview.lines.count ?? 1, 1))
-            return CGSize(width: max(n.width + 320, 500), height: n.height + min(138 + lines * 16, 264))
+            return CGSize(width: min(max(n.width + 350, 540), availableIslandWidth),
+                          height: n.height + min(164 + lines * 19, 290))
         }
     }
 
@@ -330,7 +357,7 @@ final class IslandModel: ObservableObject {
         case .event?, .ongoing?: return 104
         case .sports?: return 104
         case .scoreAndMusic?: return 116
-        case .ai?: return 92
+        case .ai?: return 112
         case .timer?: return 60   // room for "12:34"
         case .hud?: return 64
         case .privacy?: return 28   // just the dot
@@ -395,7 +422,15 @@ final class IslandModel: ObservableObject {
     }
 
     /// The green (camera) or orange (microphone) dot shown in the trailing wing, whatever else is there.
-    var privacyDot: PrivacyDot? { config.privacyIndicator ? mediaUse.dot : nil }
+    var privacyDot: PrivacyDot? {
+        guard config.privacyIndicator else { return nil }
+        return mediaUse.dot ?? (astra.state == .listening ? .microphone : nil)
+    }
+
+    func astraStateChanged() {
+        objectWillChange.send()
+        recompute()
+    }
 
     func setMediaUse(_ use: MediaUse) {
         guard use != mediaUse else { return }
@@ -758,6 +793,7 @@ final class IslandModel: ObservableObject {
 
     private func put(_ a: Activity) {
         recordAIStep(a)
+        if aiUsage.record(a) { usageStore.save(aiUsage) }
         if let i = activities.firstIndex(where: { $0.id == a.id }) {
             activities[i] = a
         } else {
@@ -884,7 +920,8 @@ final class IslandModel: ObservableObject {
 
     // MARK: - Today's recap
 
-    static let recapHeight: CGFloat = 92
+    // The section heading and up to three rows. Older runs scroll within the list.
+    var recapHeight: CGFloat { 35 + 21 * CGFloat(min(recap.runs.count, 3)) }
 
     var showsRecap: Bool { config.agentRecap && !recap.runs.isEmpty }
 
@@ -1196,6 +1233,12 @@ final class IslandModel: ObservableObject {
 
     // MARK: - Generic events (POST /event, cove-notify, cove-run)
 
+    private func codexReview(id: String, title: String) {
+        agentUpdate(id: id, agent: .codex, title: title,
+                    detail: "Codex is checking permissions. Any approval prompt will appear in Codex.",
+                    phase: CodexChatStatus.reviewPhase)
+    }
+
     func ingest(_ e: CoveEvent) {
         let kind = (e.kind ?? "info").lowercased()
         // Desktop runtime state supersedes early hooks and duplicate completion notifiers.
@@ -1237,6 +1280,12 @@ final class IslandModel: ObservableObject {
             }
         case "attention", "waiting", "input":
             if let id = e.id {
+                // Installed versions of cove-codex-live.py send PermissionRequest
+                // before automatic review. Do not turn that into a sticky alert.
+                if agent == .codex, id.hasPrefix("codex:"), e.phase == "Waiting for approval" {
+                    codexReview(id: id, title: e.title)
+                    return
+                }
                 agentAttention(id: id, agent: agent, title: e.title, message: body)
             } else {
                 show(Banner(title: e.title, body: body, style: .attention, icon: .symbol("exclamationmark.bubble.fill", Palette.amber), sticky: e.sticky ?? true))
@@ -1255,7 +1304,11 @@ final class IslandModel: ObservableObject {
         }
     }
 
-    var filteredAIActivities: [Activity] { aiActivities.filter(aiActivityFilter.includes) }
+    static let usageHeight: CGFloat = 106
+
+    var filteredAIActivities: [Activity] {
+        aiActivities.filter { aiActivityFilter.includes($0) && (aiUsageSourceFilter == nil || $0.usageSource == aiUsageSourceFilter) }
+    }
 
     var selectedAIActivity: Activity? {
         let visible = filteredAIActivities
@@ -1279,6 +1332,7 @@ final class IslandModel: ObservableObject {
 
     func selectAIActivity(_ activity: Activity) {
         if !aiActivityFilter.includes(activity) { aiActivityFilter = .all }
+        if let source = aiUsageSourceFilter, activity.usageSource != source { aiUsageSourceFilter = nil }
         selectedAIActivityID = activity.id
         aimComposer(at: activity)
     }
@@ -1732,6 +1786,10 @@ final class IslandModel: ObservableObject {
     /// Runs every 20 s: refreshes the countdown and fires heads-up banners for thresholds crossed since the last tick.
     private func clockTick() {
         let now = Date()
+        if aiUsage.roll(to: now) {
+            for activity in aiActivities where activity.isLive { aiUsage.record(activity, now: now) }
+            usageStore.save(aiUsage)
+        }
         let since = lastAlertCheck
         lastAlertCheck = now
         rollRecap(now: now)

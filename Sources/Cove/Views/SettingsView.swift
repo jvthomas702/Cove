@@ -479,6 +479,7 @@ private struct AgentsPane: View {
     @ObservedObject var controller: SettingsController
 
     var body: some View {
+        DotSettings(controller: controller, astra: controller.model.astra)
         SettingsGroup(title: "Claude Code permission prompts",
               footer: "Smart shows prompts in the notch unless Claude's terminal is in front or you're away from the Mac. Unanswered prompts go back to the terminal.") {
             Picker("Answer prompts from the notch", selection: controller.binding(\.approvals)) {
@@ -504,6 +505,55 @@ private struct AgentsPane: View {
         VoiceSettings(controller: controller)
         Text("Connect Claude Code, Codex, ChatGPT and browser chats in Connections.")
             .font(.caption).foregroundStyle(.secondary)
+    }
+}
+
+private struct DotSettings: View {
+    @ObservedObject var controller: SettingsController
+    @ObservedObject var astra: Astra
+
+    var body: some View {
+        let info = DotPresentation(state: astra.state, hasAccess: controller.granted[.accessibility] == true)
+        SettingsGroup(title: "ChatGPT Dot",
+                      footer: "Say either phrase and pause. Once connected, try “Check my inbox and draft a reply for review.” Manage Dot’s access and end the call in ChatGPT.") {
+            HStack(spacing: 10) {
+                DotWave(listening: astra.state == .listening, size: 40)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(info.status).font(.headline).accessibilityIdentifier("astra.status")
+                    if case .blocked = astra.state {
+                        Text(astra.state.label).font(.caption).foregroundStyle(Palette.amber)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if let result = astra.lastResult {
+                        Text(result.message).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("astra.result")
+                    } else if astra.state == .paused {
+                        Text(astra.state.label).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+                if case .blocked = astra.state {
+                    Button("Retry") { astra.setEnabled(true) }
+                }
+                Button(info.action) { astra.callDot() }
+                    .disabled(astra.state == .opening || controller.model.voice.isActive)
+                    .accessibilityIdentifier("astra.call")
+            }
+            Divider()
+            ToggleRow(title: "Listen for “Hey Astra” or “Hey Dot”",
+                      detail: "Keeps the microphone on for local wake detection. Cove doesn’t save audio or send a transcript.",
+                      isOn: controller.binding(\.heyAstra))
+                .accessibilityIdentifier("astra.enabled")
+            if !info.hasAccess {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.circle").foregroundStyle(Palette.amber)
+                    Text("Automatic calls need Accessibility. You can still open Dot and click the phone button.")
+                        .font(.caption).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Button("Allow Accessibility…") { controller.request(.accessibility) }
+                }.padding(10).background(RoundedRectangle(cornerRadius: 8).fill(Palette.amber.opacity(0.09)))
+            }
+        }
     }
 }
 
@@ -540,6 +590,18 @@ private struct VoiceSettings: View {
                           detail: "Edits files without asking. Off: Claude reads and answers, and offers Terminal for anything that needs permission",
                           isOn: controller.binding(\.voiceCanEdit))
                 ToggleRow(title: "Read answers aloud", isOn: controller.binding(\.voiceSpeaks))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Speech vocabulary")
+                    TextField("Project names or technical terms, separated by commas", text: Binding(
+                        get: { controller.model.config.voiceVocabulary.joined(separator: ", ") },
+                        set: { text in
+                            controller.binding(\.voiceVocabulary).wrappedValue = text.components(separatedBy: ",")
+                        }))
+                        .textFieldStyle(.roundedBorder)
+                        .accessibilityIdentifier("voice.vocabulary")
+                    Text("GitHub, Codex and other developer terms are included. Add names you use often to help recognition.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
     }

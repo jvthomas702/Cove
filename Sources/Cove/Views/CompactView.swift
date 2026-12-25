@@ -112,7 +112,7 @@ struct CompactView: View {
             HStack(spacing: 6) {
                 if model.config.buddy { Buddy(mood: activity.buddyMood, size: 26, animating: activity.isLive) }
                 else { AgentGlyph(agent: activity.agent, animating: activity.isLive) }
-                Text(activity.agent.displayName).font(Theme.Font.headline).lineLimit(1)
+                Text(activity.agent.displayName).font(Theme.Font.headline).lineLimit(1).minimumScaleFactor(0.85)
                 if count > 1 { Text("+\(count - 1)").font(Theme.Font.number).foregroundStyle(Theme.inkSecondary) }
             }
         case .privacy?, nil:
@@ -235,8 +235,9 @@ struct CompactView: View {
                 if activity.isLive { ArcSpinner(color: activity.agent.tint, size: 10) }
                 else if activity.state == .failed { Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.red) }
                 else { Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.green) }
-                Text(activity.phase ?? (activity.isLive ? "Working…" : "Finished"))
-                    .font(Theme.Font.number).foregroundStyle(Theme.inkSecondary).lineLimit(1)
+                Text(activity.compactPhase)
+                    .font(Theme.Font.number).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.85)
+                    .help(activity.phase ?? activity.detail)
             }
         case .privacy?, nil:
             EmptyView()
@@ -322,6 +323,20 @@ struct ChargingBattery: View {
             } else {
                 withAnimation(.easeOut(duration: 1.1).delay(0.15)) { shown = level }
             }
+        }
+    }
+}
+
+
+extension Activity {
+    var compactPhase: String {
+        switch phase {
+        case "Checking permissions": return "Checking"
+        case "Running a command": return "Running"
+        case "Using an app": return "Using app"
+        case "Using a tool": return "Using tool"
+        case "Generating response": return "Replying"
+        default: return phase ?? (isLive ? "Working" : "Finished")
         }
     }
 }
