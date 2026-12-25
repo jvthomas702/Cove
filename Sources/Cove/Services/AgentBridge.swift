@@ -198,6 +198,7 @@ final class AgentBridge {
     /// Turns the tool call into a short verb phrase plus a few preview lines (command, diff, file head…).
     nonisolated static func describePermission(tool: String, input: [String: Any]) -> (String, ApprovalPreview) {
         var lines: [(String, ApprovalPreview.Style)] = []
+        var isTruncated = false
         func file(_ key: String = "file_path") -> String {
             ((input[key] as? String).map { ($0 as NSString).lastPathComponent }) ?? "a file"
         }
@@ -205,7 +206,10 @@ final class AgentBridge {
             guard let text, !text.isEmpty else { return }
             let all = text.components(separatedBy: "\n")
             for line in all.prefix(limit) { lines.append((prefix + line, style)) }
-            if all.count > limit { lines.append(("  … \(all.count - limit) more lines", .meta)) }
+            if all.count > limit {
+                isTruncated = true
+                lines.append(("  … \(all.count - limit) more lines", .meta))
+            }
         }
 
         let action: String
@@ -225,7 +229,10 @@ final class AgentBridge {
                 addBlock(first["old_string"] as? String, style: .removed, prefix: "- ", limit: 3)
                 addBlock(first["new_string"] as? String, style: .added, prefix: "+ ", limit: 3)
             }
-            if edits.count > 1 { lines.append(("+ \(edits.count - 1) more edits", .meta)) }
+            if edits.count > 1 {
+                isTruncated = true
+                lines.append(("+ \(edits.count - 1) more edits", .meta))
+            }
         case "Write":
             action = FileManager.default.fileExists(atPath: input["file_path"] as? String ?? "") ? "overwrite \(file())" : "create \(file())"
             addBlock(input["content"] as? String, style: .added, prefix: "+ ", limit: 6)
@@ -238,7 +245,10 @@ final class AgentBridge {
         case "WebFetch":
             action = "open a web page"
             addBlock(input["url"] as? String, style: .code, limit: 1)
-            addBlock((input["prompt"] as? String)?.oneLine(max: 140), style: .meta, limit: 1)
+            if let prompt = input["prompt"] as? String {
+                if prompt.count > 140 { isTruncated = true }
+                addBlock(prompt.oneLine(max: 140), style: .meta, limit: 1)
+            }
         case "WebSearch":
             action = "search the web"
             addBlock(input["query"] as? String, style: .code, limit: 1)
@@ -257,9 +267,12 @@ final class AgentBridge {
         }
 
         let trimmed = lines.prefix(9).enumerated().map { index, entry in
-            ApprovalPreview.Line(id: index, text: String(entry.0.prefix(180)), style: entry.1)
+            let shortened = entry.0.count > 180
+            if shortened { isTruncated = true }
+            let text = shortened ? String(entry.0.prefix(179)) + "…" : entry.0
+            return ApprovalPreview.Line(id: index, text: text, style: entry.1)
         }
-        return (action, ApprovalPreview(lines: trimmed))
+        return (action, ApprovalPreview(lines: trimmed, isTruncated: isTruncated || lines.count > 9))
     }
 
     // MARK: Codex

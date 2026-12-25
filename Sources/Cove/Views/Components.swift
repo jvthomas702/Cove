@@ -383,7 +383,7 @@ private struct PillButtonBody: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.isTerminal ? 3 : 13, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Theme.isTerminal ? 3 : (compact ? 9 : 12), style: .circular)
         HStack(spacing: 3) {
             if Theme.isTerminal { Text("[") }
             configuration.label

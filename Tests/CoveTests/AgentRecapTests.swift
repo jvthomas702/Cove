@@ -163,6 +163,19 @@ import XCTest
         model.config.agentRecap = true
         let withRecap = model.size(for: .expanded)
         model.config.agentRecap = false
-        XCTAssertEqual(withRecap.height - model.size(for: .expanded).height, IslandModel.recapHeight + 8)
+        XCTAssertEqual(withRecap.height - model.size(for: .expanded).height, model.recapHeight + 8)
+    }
+
+    func testRecapGrowsUpToThreeRowsThenScrolls() {
+        let model = model(store: temporaryStore())
+        model.tab = .ai
+        var heights: [CGFloat] = []
+        for index in 1...4 {
+            model.agentFinished(id: "claude:\(index)", agent: .claude, title: "Project", summary: nil)
+            heights.append(model.size(for: .expanded).height)
+        }
+        XCTAssertGreaterThan(heights[1], heights[0])
+        XCTAssertGreaterThan(heights[2], heights[1])
+        XCTAssertEqual(heights[3], heights[2])
     }
 }

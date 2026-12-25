@@ -27,7 +27,7 @@ struct AgentComposer: View {
                 if model.composeTarget == .newTask { folderButton }
                 Text(status)
                     .font(.system(size: 10, design: Theme.isTerminal ? .monospaced : .default))
-                    .foregroundStyle(Theme.inkTertiary).lineLimit(1).truncationMode(.tail)
+                    .foregroundStyle(Theme.inkSecondary).lineLimit(1).truncationMode(.tail)
                     .help(status)
                     .accessibilityIdentifier(statusID)
                 Spacer(minLength: 0)
@@ -119,14 +119,14 @@ struct AgentComposer: View {
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: destinationSymbol).font(.system(size: 9, weight: .bold)).foregroundStyle(destinationTint)
-                Text(short(destinationName)).font(Theme.Font.caption.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                Text(short(destinationName)).font(Theme.Font.section).foregroundStyle(Theme.ink).lineLimit(1)
                 Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)).foregroundStyle(Theme.accent)
             }
-            .padding(.horizontal, 9).frame(height: 22)
+            .padding(.horizontal, 9).frame(height: 24)
             .background(RoundedRectangle(cornerRadius: Theme.isTerminal ? 3 : 11).fill(Theme.accent.opacity(0.10)))
             .contentShape(Rectangle())
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().layoutPriority(1)
         .help("Where your prompt goes")
         .accessibilityLabel("Send to \(destinationName)")
         .accessibilityIdentifier("agent.destination")
@@ -214,12 +214,12 @@ struct AgentComposer: View {
     private func promptField(_ placeholder: String, text: Binding<String>, id: String, sendID: String, canSend: Bool,
                              busy: Bool = false, symbol: String = "arrow.up", label: String = "Send",
                              action: @escaping () -> Void) -> some View {
-        let submit = { model.openByClick(); action() }
+        let submit = { guard canSend, !busy else { return }; model.openByClick(); action() }
         return HStack(alignment: .bottom, spacing: 8) {
             if Theme.isTerminal {
                 Text("›").font(Theme.Font.code.weight(.bold)).foregroundStyle(Theme.accent).padding(.bottom, 5)
             }
-            TextField(placeholder, text: text, axis: .vertical)
+            TextField(placeholder, text: text, prompt: Text(placeholder).foregroundColor(Theme.inkSecondary), axis: .vertical)
                 .textFieldStyle(.plain).font(Theme.isTerminal ? Theme.Font.code : .system(size: 12)).lineLimit(1...3)
                 .focused($focused).accessibilityIdentifier(id)
                 .onSubmit(submit)
@@ -239,5 +239,5 @@ struct AgentComposer: View {
         .padding(.leading, 2)
     }
 
-    private func short(_ title: String) -> String { title.count > 34 ? String(title.prefix(33)) + "…" : title }
+    private func short(_ title: String) -> String { title.count > 30 ? String(title.prefix(29)) + "…" : title }
 }

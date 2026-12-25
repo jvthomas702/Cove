@@ -325,7 +325,7 @@ final class IslandModel: ObservableObject {
             // Narrow and short, like the iPhone island opened: just wide enough for the tabs and buttons.
             let width = min(max(n.width + 440, 620), availableIslandWidth)
             if tab == .home { return CGSize(width: width, height: n.height + 162) }
-            if tab == .ai { return CGSize(width: width, height: n.height + 346 + Self.usageHeight + 8 + (showsRecap ? Self.recapHeight + 8 : 0)) }
+            if tab == .ai { return CGSize(width: width, height: n.height + 346 + Self.usageHeight + 8 + (showsRecap ? recapHeight + 8 : 0)) }
             if tab == .sports { return CGSize(width: width, height: n.height + 280) }
             if tab == .shelf, filesMode == .browse { return CGSize(width: width, height: n.height + 280) }
             // Tall enough for a whole row of thumbnails with their names (one row, or two when there are more).
@@ -340,7 +340,8 @@ final class IslandModel: ObservableObject {
         case .approval:
             // Grows with the preview (a one-line command vs. an 8-line diff).
             let lines = CGFloat(max(approvals.first?.preview.lines.count ?? 1, 1))
-            return CGSize(width: max(n.width + 320, 500), height: n.height + min(138 + lines * 16, 264))
+            return CGSize(width: min(max(n.width + 350, 540), availableIslandWidth),
+                          height: n.height + min(164 + lines * 19, 290))
         }
     }
 
@@ -356,7 +357,7 @@ final class IslandModel: ObservableObject {
         case .event?, .ongoing?: return 104
         case .sports?: return 104
         case .scoreAndMusic?: return 116
-        case .ai?: return 92
+        case .ai?: return 112
         case .timer?: return 60   // room for "12:34"
         case .hud?: return 64
         case .privacy?: return 28   // just the dot
@@ -919,7 +920,8 @@ final class IslandModel: ObservableObject {
 
     // MARK: - Today's recap
 
-    static let recapHeight: CGFloat = 92
+    // The section heading and up to three rows. Older runs scroll within the list.
+    var recapHeight: CGFloat { 35 + 21 * CGFloat(min(recap.runs.count, 3)) }
 
     var showsRecap: Bool { config.agentRecap && !recap.runs.isEmpty }
 
@@ -1302,7 +1304,7 @@ final class IslandModel: ObservableObject {
         }
     }
 
-    static let usageHeight: CGFloat = 96
+    static let usageHeight: CGFloat = 106
 
     var filteredAIActivities: [Activity] {
         aiActivities.filter { aiActivityFilter.includes($0) && (aiUsageSourceFilter == nil || $0.usageSource == aiUsageSourceFilter) }

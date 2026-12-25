@@ -5,76 +5,116 @@ struct AIUsageView: View {
     @State private var showsLimits = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                Text("Sessions seen today").font(Theme.Font.caption).foregroundStyle(Theme.inkSecondary)
-                Spacer()
-                Button {
-                    model.setExpanded(false)
-                    model.astra.callDot()
-                } label: {
-                    Label("Call Dot", systemImage: "phone.fill")
-                }
-                .buttonStyle(.plain).font(Theme.Font.caption).foregroundStyle(Theme.accent)
-                .disabled(model.astra.state == .opening)
-                .accessibilityIdentifier("ai.dot.call")
-                .help("Start a voice call with your Dot in ChatGPT")
-                Button("Account limits") { showsLimits.toggle() }
-                    .buttonStyle(.plain).font(Theme.Font.caption).foregroundStyle(Theme.accent)
-                    .accessibilityIdentifier("ai.limits.open")
-                    .popover(isPresented: $showsLimits, arrowEdge: .bottom) {
-                        AccountLimitsView(limits: model.accountLimits, port: model.config.port)
-                            .onAppear { model.setMenuTracking(true) }
-                            .onDisappear { model.setMenuTracking(false) }
-                    }
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                Text("Today").font(.system(size: 16, weight: .semibold, design: Theme.isTerminal ? .monospaced : .rounded))
                 if model.aiUsageSourceFilter != nil {
                     Button("Show all") { model.aiUsageSourceFilter = nil }
-                        .buttonStyle(.plain).font(Theme.Font.caption).foregroundStyle(Theme.accent)
+                        .buttonStyle(.plain).font(Theme.Font.body).foregroundStyle(Theme.accent)
                         .accessibilityIdentifier("ai.usage.all")
                 }
+                Spacer(minLength: 4)
+                Button { showsLimits.toggle() } label: {
+                    Label("Account limits", systemImage: "gauge.with.dots.needle.50percent")
+                        .font(Theme.Font.body.weight(.medium)).foregroundStyle(Theme.ink)
+                        .frame(height: 26).contentShape(Rectangle())
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityIdentifier("ai.limits.open")
+                .popover(isPresented: $showsLimits, arrowEdge: .bottom) {
+                    AccountLimitsView(limits: model.accountLimits, port: model.config.port)
+                        .onAppear { model.setMenuTracking(true) }
+                        .onDisappear { model.setMenuTracking(false) }
+                }
+                Rectangle().fill(Theme.hairline).frame(width: 1, height: 14)
+                DotControls(model: model, astra: model.astra)
             }
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 ForEach(AIUsageSource.allCases, id: \.self) { source in
-                    sourceCard(source)
+                    SourceCard(source: source, summary: model.aiUsage.summary(for: source),
+                               live: model.aiActivities.filter { $0.usageSource == source && $0.isLive }.count,
+                               selected: model.aiUsageSourceFilter == source) {
+                        model.aiUsageSourceFilter = model.aiUsageSourceFilter == source ? nil : source
+                    }
                 }
             }
-            Text("Reported tokens cover whole sessions. Some apps do not report tokens.")
-                .font(.system(size: 9)).foregroundStyle(Theme.inkTertiary)
         }
         .frame(height: IslandModel.usageHeight)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("ai.usage")
     }
+}
 
-    private func sourceCard(_ source: AIUsageSource) -> some View {
-        let summary = model.aiUsage.summary(for: source)
-        let live = model.aiActivities.filter { $0.usageSource == source && $0.isLive }.count
-        let selected = model.aiUsageSourceFilter == source
-        return Button {
-            model.aiUsageSourceFilter = selected ? nil : source
-        } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 5) {
-                    Image(systemName: source.symbol)
-                    Text(source.title).fontWeight(.semibold)
+private struct SourceCard: View {
+    let source: AIUsageSource
+    let summary: AIUsageSummary
+    let live: Int
+    let selected: Bool
+    let select: () -> Void
+    @State private var hovered = false
+
+    private var tint: Color {
+        if Theme.isTerminal { return Theme.accent }
+        switch source {
+        case .cloud: return Color(hex: 0xB6A2FF)
+        case .desktop: return Theme.accent
+        case .terminal: return Palette.codex
+        }
+    }
+
+    private var description: String {
+        let sessions = summary.sessions == 1 ? "1 session" : "\(summary.sessions) sessions"
+        let counts = summary.tokens.map { " \($0.input.formatted()) input, \($0.output.formatted()) output." } ?? ""
+        return "\(sessions) observed today. \(summary.reportingSessions) with token counts.\(counts) Totals cover whole sessions."
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous)
+        Button(action: select) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Image(systemName: source.symbol).foregroundStyle(tint)
+                    Text(source.title).font(Theme.Font.headline).foregroundStyle(Theme.ink)
                     Spacer(minLength: 0)
-                    if live > 0 { Text("\(live) live").foregroundStyle(Theme.accent) }
-                }.font(Theme.Font.caption)
-                Text("\(summary.sessions) \(summary.sessions == 1 ? "session" : "sessions") · \(summary.tokenLabel)")
-                    .font(.system(size: 9)).foregroundStyle(Theme.inkSecondary).lineLimit(1).minimumScaleFactor(0.8)
+                    if live > 0 {
+                        HStack(spacing: 4) {
+                            Circle().fill(tint).frame(width: 5, height: 5)
+                            Text("\(live) live").font(Theme.Font.number).foregroundStyle(tint)
+                        }
+                    }
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(summary.sessions.formatted())
+                        .font(.system(size: 21, weight: .semibold, design: Theme.isTerminal ? .monospaced : .rounded).monospacedDigit())
+                        .foregroundStyle(Theme.ink)
+                    Text(summary.sessions == 1 ? "session" : "sessions")
+                    Spacer(minLength: 0)
+                    if let tokens = summary.tokens {
+                        Text((summary.reportingSessions < summary.sessions ? "≥ " : "") + tokens.short)
+                            .foregroundStyle(tint).monospacedDigit()
+                    } else if summary.sessions > 0 {
+                        Text("Tokens —")
+                    }
+                }
+                .font(Theme.Font.caption).foregroundStyle(Theme.inkSecondary)
             }
-            .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.row).fill(Theme.surface))
-            .overlay { RoundedRectangle(cornerRadius: Theme.Radius.row)
-                .strokeBorder(selected ? Theme.accent.opacity(0.7) : Theme.hairline, lineWidth: 1) }
-            .contentShape(Rectangle())
+            .lineLimit(1).minimumScaleFactor(0.85)
+            .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 66)
+            .background {
+                shape.fill(Theme.surface)
+                shape.fill(LinearGradient(colors: [tint.opacity(selected ? 0.22 : hovered ? 0.16 : 0.085), .clear],
+                                          startPoint: .topLeading, endPoint: .bottomTrailing))
+                shape.strokeBorder(selected ? tint : hovered ? tint.opacity(0.45) : Theme.hairline, lineWidth: 1)
+            }
+            .contentShape(shape)
         }
         .buttonStyle(PressableStyle())
-        .foregroundStyle(Theme.ink)
+        .onHover { hovered = $0 }
+        .animation(Theme.snappy, value: hovered)
+        .animation(Theme.snappy, value: selected)
         .accessibilityIdentifier("ai.usage.\(source.rawValue)")
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .help("\(summary.sessions) \(source.title.lowercased()) sessions observed today. \(summary.reportingSessions) report tokens. "
-              + (summary.tokens.map { "\($0.input.formatted()) input, \($0.output.formatted()) output. " } ?? "")
-              + "Click to filter recent tasks.")
+        .accessibilityValue("\(summary.sessions) sessions, \(live) live, \(summary.tokenLabel)")
+        .help(description + (selected ? " Click to show all sources." : " Click to filter recent tasks."))
     }
 }

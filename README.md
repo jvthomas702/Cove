@@ -15,10 +15,10 @@ Native Swift and SwiftUI, MIT licensed, macOS 14 or later.
 | **Agents** | Claude Code and Codex sessions show live beside the notch ("Editing eval.py", "$ pytest"), then a banner with the final message. Reply from the banner to keep the conversation going. The AI tab lists today's finished runs. |
 | **Prompt from the notch** | Send a follow-up to a Claude Code session in the AI tab or start a new task. |
 | **Talk to Claude** | Hold fn, ask a question or give a task, and let go. Cove recognizes developer terms like GitHub. Add your own terms in Settings. Claude Code answers in the island as it writes. |
-| **Call your Dot** | Say “Hey Astra” or “Hey Dot” and pause for the call to connect. Turn on local listening in **Settings → AI agents → ChatGPT Dot**, or click **Call Dot** in the AI tab. |
+| **Call your Dot** | Say “Hey Astra” or “Hey Dot” and pause for the call to connect. Turn on local listening in **Settings → AI agents → ChatGPT Dot**, or use the Dot shortcut in AI or on Home when no track is loaded. Without Accessibility, **Open Dot** leaves the phone button to you. |
 | **AI usage** | The AI tab shows Cloud, Desktop and Terminal sessions, live counts and reported tokens. Click a source to filter recent tasks. **Account limits** shows remaining Codex and Claude quota with reset times. |
 | **Cloud agents** | Message your Claude sessions on claude.ai/code from the AI tab, or start a new one for a repo. |
-| **Approvals** | When Claude Code asks permission, the island drops down with the command or a red and green diff, plus **Allow**, **Always allow** and **Deny**. ⌃⌥Y and ⌃⌥N work too. |
+| **Approvals** | When Claude Code asks permission, the island drops down with the command or a red and green diff, plus **Allow once**, **Always allow** when available, **In Terminal** and **Deny**. ⌃⌥Y and ⌃⌥N work too. |
 | **Cloud and CI** | Claude sessions on claude.ai show up through the pull requests they open. Your GitHub Actions runs show live, with **Re-run** on a failure and **Run Deploy** on a pass. |
 | **Your phone** | Optional pushes to your phone (through ntfy) when an agent finishes or needs you while you're away, with Allow and Deny buttons. |
 | **Classes** | "CPE 3000 Lecture, 50 min left" beside the notch, a heads-up with a Join button before each class, and a Due soon list from D2L, Canvas or Google Calendar. |

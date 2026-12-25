@@ -91,6 +91,16 @@ final class AgentBridgeTests: XCTestCase {
         let long = (1...40).map { "line \($0)" }.joined(separator: "\n")
         let (_, preview) = AgentBridge.describePermission(tool: "Write", input: ["file_path": "/tmp/new.txt", "content": long])
         XCTAssertLessThanOrEqual(preview.lines.count, 9)
+        XCTAssertTrue(preview.isTruncated)
+    }
+
+    func testCommandPreviewShowsWhenTheEndIsMissing() {
+        let (_, short) = AgentBridge.describePermission(tool: "Bash", input: ["command": "swift test"])
+        XCTAssertFalse(short.isTruncated)
+        let (_, long) = AgentBridge.describePermission(tool: "Bash", input: ["command": String(repeating: "a", count: 200)])
+        XCTAssertTrue(long.isTruncated)
+        XCTAssertEqual(long.lines.first?.text.count, 180)
+        XCTAssertEqual(long.lines.first?.text.last, "…")
     }
 
     func testPermissionResponses() throws {

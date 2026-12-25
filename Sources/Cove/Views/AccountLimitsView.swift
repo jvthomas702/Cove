@@ -10,35 +10,40 @@ struct AccountLimitsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Account limits").font(Theme.Font.headline)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Account limits").font(.system(size: 16, weight: .semibold, design: Theme.isTerminal ? .monospaced : .rounded))
+                    Text("Shared across all sources").font(Theme.Font.body).foregroundStyle(Theme.inkSecondary)
+                }
                 Spacer()
-                Button(limits.refreshing ? "Refreshing…" : "Refresh Codex") { Task { await limits.refresh() } }
-                    .buttonStyle(PillButtonStyle()).disabled(limits.refreshing)
-                    .accessibilityIdentifier("ai.limits.refresh")
+                Button { Task { await limits.refresh() } } label: {
+                    Label(limits.refreshing ? "Refreshing…" : "Refresh Codex", systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(PillButtonStyle()).disabled(limits.refreshing)
+                .accessibilityIdentifier("ai.limits.refresh")
             }
-            Text("Provider-reported allowances across your account. Activity cards track where sessions run.")
-                .font(Theme.Font.caption).foregroundStyle(Theme.inkSecondary)
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    provider("Codex", windows: limits.codex, status: limits.codexStatus, updated: limits.codexUpdatedAt)
-                    Divider()
-                    provider("Claude", windows: limits.claude, status: limits.claudeStatus, updated: limits.claudeUpdatedAt)
-                    Button(claudeConnected ? "Disconnect Claude limits" : "Connect Claude limits") {
-                        do {
-                            try ClaudeUsageSetup.set(installed: !claudeConnected, port: port)
-                            claudeConnected = ClaudeUsageSetup.isInstalled
-                            setupError = nil
-                        } catch { setupError = error.localizedDescription }
-                    }.buttonStyle(PillButtonStyle()).accessibilityIdentifier("ai.limits.claudeConnect")
-                    Text("Claude updates after responses in Claude Code. Connecting preserves your current status line; disconnecting restores it.")
-                        .font(Theme.Font.caption).foregroundStyle(Theme.inkTertiary)
-                    if let setupError { Text(setupError).font(Theme.Font.caption).foregroundStyle(Palette.red) }
-                    Link("Open Claude usage", destination: URL(string: "https://claude.ai/settings/usage")!)
-                        .font(Theme.Font.caption)
+                VStack(alignment: .leading, spacing: 10) {
+                    provider(.codex, windows: limits.codex, status: limits.codexStatus, updated: limits.codexUpdatedAt)
+                    provider(.claude, windows: limits.claude, status: limits.claudeStatus, updated: limits.claudeUpdatedAt)
+                    HStack {
+                        Button(claudeConnected ? "Disconnect Claude limits" : "Connect Claude limits") {
+                            do {
+                                try ClaudeUsageSetup.set(installed: !claudeConnected, port: port)
+                                claudeConnected = ClaudeUsageSetup.isInstalled
+                                setupError = nil
+                            } catch { setupError = error.localizedDescription }
+                        }.buttonStyle(PillButtonStyle()).accessibilityIdentifier("ai.limits.claudeConnect")
+                        Spacer()
+                        Link("Open Claude usage ↗", destination: URL(string: "https://claude.ai/settings/usage")!)
+                            .font(Theme.Font.body)
+                    }
+                    Text("Claude reports limits after a reply. Connecting keeps your current status line and disconnecting restores it.")
+                        .font(Theme.Font.body).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                    if let setupError { Text(setupError).font(Theme.Font.body).foregroundStyle(Palette.red) }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(16).frame(width: 380, height: 380)
+        .padding(16).frame(width: 400, height: 440)
         .foregroundStyle(Theme.ink).background(Theme.background)
         .environment(\.colorScheme, .dark)
         .task { await limits.refresh() }
@@ -46,35 +51,52 @@ struct AccountLimitsView: View {
         .accessibilityIdentifier("ai.limits")
     }
 
-    private func provider(_ title: String, windows: [QuotaWindow], status: String, updated: Date?) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(title).font(Theme.Font.headline)
+    private func provider(_ agent: AgentKind, windows: [QuotaWindow], status: String, updated: Date?) -> some View {
+        let tint = Theme.isTerminal ? Theme.accent : agent.tint
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: agent.symbol).foregroundStyle(tint)
+                Text(agent.displayName).font(Theme.Font.title)
                 Spacer()
                 if let updated {
-                    Text(updated, style: .relative).font(Theme.Font.caption).foregroundStyle(Theme.inkTertiary)
-                        .help("Last reported \(updated.formatted(date: .abbreviated, time: .shortened))")
+                    Text("Updated \(updated.formatted(date: .omitted, time: .shortened))")
+                        .font(Theme.Font.caption).foregroundStyle(Theme.inkSecondary)
+                        .help(updated.formatted(date: .abbreviated, time: .shortened))
                 }
             }
-            if windows.isEmpty { Text(status).font(Theme.Font.caption).foregroundStyle(Theme.inkSecondary) }
+            if windows.isEmpty {
+                Text(agent == .codex && limits.refreshing ? "Checking limits…" : status)
+                    .font(Theme.Font.body).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+            }
             ForEach(windows) { window in
                 TimelineView(.periodic(from: .now, by: 30)) { context in
-                    VStack(alignment: .leading, spacing: 3) {
+                    let expired = window.expired(at: context.date)
+                    let color = window.remainingPercent < 15 ? Palette.amber : tint
+                    VStack(alignment: .leading, spacing: 5) {
                         HStack {
-                            Text(window.title)
+                            Text(window.title).font(Theme.Font.body)
                             Spacer()
-                            Text(window.expired(at: context.date) ? "Awaiting update" : "\(Int(window.remainingPercent.rounded(.down)))% remaining")
-                        }.font(Theme.Font.caption)
-                        if !window.expired(at: context.date) {
-                            ProgressView(value: min(window.remainingPercent, 100), total: 100).tint(window.remainingPercent < 15 ? Palette.amber : Theme.accent)
+                            Text(expired ? "Awaiting update" : "\(Int(window.remainingPercent.rounded(.down)))% remaining")
+                                .font(Theme.Font.section.monospacedDigit()).foregroundStyle(expired ? Theme.inkSecondary : color)
+                        }
+                        if !expired {
+                            GeometryReader { proxy in
+                                Capsule().fill(Theme.surfaceRaised)
+                                    .overlay(alignment: .leading) {
+                                        Capsule().fill(color.gradient)
+                                            .frame(width: proxy.size.width * min(window.remainingPercent, 100) / 100)
+                                    }
+                            }.frame(height: 6).accessibilityHidden(true)
                         }
                         if let reset = window.resetsAt {
-                            Text(window.expired(at: context.date) ? "Reset time passed; refresh for current limits." : "Resets \(reset.formatted(date: .abbreviated, time: .shortened))")
-                                .font(.system(size: 9)).foregroundStyle(Theme.inkTertiary)
+                            Text(expired ? "Reset time passed. Refresh for current limits." : "Resets \(reset.formatted(.dateTime.month(.abbreviated).day().hour().minute()))")
+                                .font(Theme.Font.caption).foregroundStyle(Theme.inkSecondary)
                         }
                     }
-                }.accessibilityIdentifier("ai.limits.\(title.lowercased()).\(window.id)")
+                }.accessibilityIdentifier("ai.limits.\(agent.rawValue).\(window.id)")
             }
         }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous).fill(Theme.surface))
     }
 }

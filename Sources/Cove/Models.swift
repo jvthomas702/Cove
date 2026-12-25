@@ -397,6 +397,7 @@ struct ApprovalPreview: Equatable {
         let style: Style
     }
     var lines: [Line]
+    var isTruncated = false
 }
 
 struct ApprovalRequest: Identifiable {

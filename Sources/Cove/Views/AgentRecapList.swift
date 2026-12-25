@@ -8,11 +8,11 @@ struct AgentRecapList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
-                SectionTitle(title: "Today", count: model.recap.runs.count)
+                SectionTitle(title: "Completed runs", count: model.recap.runs.count)
                 Spacer(minLength: 0)
-                if model.recap.totalDuration > 0 {
-                    Text("\(formatDuration(model.recap.totalDuration)) of agent work")
-                        .font(Theme.Font.number).foregroundStyle(Theme.inkTertiary)
+                if model.recap.totalDuration >= 1 {
+                    Text("\(formatDuration(model.recap.totalDuration)) total")
+                        .font(Theme.Font.number).foregroundStyle(Theme.inkSecondary)
                 }
             }
             ScrollView {
@@ -29,8 +29,7 @@ struct AgentRecapList: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.background))
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.hairline, lineWidth: 1) }
+        .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("ai.recap")
     }
@@ -41,8 +40,8 @@ struct AgentRecapList: View {
                 .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(run.kind.tint)
                 .frame(width: 14)
-            Text(run.title).font(Theme.Font.caption).foregroundStyle(Theme.ink).lineLimit(1)
-            Text(run.kind.displayName).font(.system(size: 9)).foregroundStyle(Theme.inkTertiary).lineLimit(1)
+            Text(run.title).font(Theme.Font.body).foregroundStyle(Theme.ink).lineLimit(1)
+            Text(run.kind.displayName).font(Theme.Font.caption).foregroundStyle(Theme.inkSecondary).lineLimit(1)
             Spacer(minLength: 6)
             if let files = run.filesChanged, files > 0 {
                 Text(files == 1 ? "1 file" : "\(files) files")
@@ -52,7 +51,7 @@ struct AgentRecapList: View {
                 Text(formatDuration(duration)).font(Theme.Font.number).foregroundStyle(Theme.inkSecondary)
             }
             Text(run.finishedAt.formatted(date: .omitted, time: .shortened))
-                .font(Theme.Font.number).foregroundStyle(Theme.inkTertiary)
+                .font(Theme.Font.number).foregroundStyle(Theme.inkSecondary)
             Image(systemName: run.failed ? "xmark.circle.fill" : "checkmark.circle.fill")
                 .font(.system(size: 10))
                 .foregroundStyle(run.failed ? Palette.red : Palette.green)

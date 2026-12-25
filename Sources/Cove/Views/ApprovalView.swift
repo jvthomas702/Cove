@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Claude Code is asking permission. Shows exactly what it wants to do and answers the hook directly.
+/// Claude Code is asking permission. Show a bounded preview and answer the hook directly.
 struct ApprovalView: View {
     @ObservedObject var model: IslandModel
     let request: ApprovalRequest
@@ -19,7 +19,7 @@ struct ApprovalView: View {
                     Text("Allow Claude to \(request.action)?")
                         .font(Theme.Font.title)
                         .foregroundStyle(Theme.ink)
-                        .lineLimit(1)
+                        .lineLimit(2).help(request.action)
                     HStack(spacing: 6) {
                         Text(request.project)
                             .font(Theme.Font.caption)
@@ -31,6 +31,11 @@ struct ApprovalView: View {
                             .padding(.horizontal, 6)
                             .padding(.vertical, 1.5)
                             .background(Capsule().fill(Theme.surfaceRaised))
+                        if request.preview.isTruncated {
+                            Text("Preview shortened").font(Theme.Font.caption).foregroundStyle(Palette.amber)
+                                .help("Review the full request in Terminal before deciding.")
+                                .fixedSize()
+                        }
                         if waiting > 0 {
                             Text("\(waiting) more waiting")
                                 .font(Theme.Font.caption)
@@ -43,16 +48,17 @@ struct ApprovalView: View {
             }
 
             PreviewBox(preview: request.preview)
+                .id(request.id)
 
             HStack(spacing: Theme.Space.s) {
                 ApprovalButton(title: "Deny", systemImage: "xmark", style: .destructive) {
                     model.resolveApproval(request.id, .deny)
                 }
                 .help(shortcutHint("N"))
-                ApprovalButton(title: "Answer in terminal", systemImage: "terminal", style: .quiet) {
+                ApprovalButton(title: "In Terminal", systemImage: "terminal", style: .quiet) {
                     model.answerInTerminal(request.id)
                 }
-                .help(shortcutHint("T"))
+                .help("Answer in Terminal " + shortcutHint("T"))
                 Spacer(minLength: Theme.Space.xs)
                 if request.canAlwaysAllow {
                     ApprovalButton(title: "Always allow", systemImage: nil, style: .secondary) {
@@ -60,7 +66,7 @@ struct ApprovalView: View {
                     }
                     .help(shortcutHint("A"))
                 }
-                ApprovalButton(title: "Allow", systemImage: "checkmark", style: .primary) {
+                ApprovalButton(title: "Allow once", systemImage: "checkmark", style: .primary) {
                     model.resolveApproval(request.id, .allow)
                 }
                 .help(shortcutHint("Y"))
@@ -101,27 +107,27 @@ private struct PreviewBox: View {
     let preview: ApprovalPreview
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            ForEach(preview.lines) { line in
-                Text(line.text)
-                    .font(line.style == .meta ? Theme.Font.caption : Theme.Font.code)
-                    .foregroundStyle(color(for: line.style))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
-                    .background(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous).fill(background(for: line.style))
-                    )
-                    .padding(.bottom, line.style == .meta ? 3 : 0)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(preview.lines) { line in
+                    Text(verbatim: line.text)
+                        .font(line.style == .meta ? Theme.Font.body : .system(size: 11, design: .monospaced))
+                        .foregroundStyle(color(for: line.style))
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(background(for: line.style)))
+                }
+                if preview.lines.isEmpty {
+                    Text("No preview available. Review this request in Terminal.")
+                        .font(Theme.Font.body).foregroundStyle(Theme.inkSecondary)
+                }
             }
-            if preview.lines.isEmpty {
-                Text("No details were provided for this request")
-                    .font(Theme.Font.caption)
-                    .foregroundStyle(Theme.inkTertiary)
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .accessibilityIdentifier("approval.preview")
         .padding(Theme.Space.s)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(

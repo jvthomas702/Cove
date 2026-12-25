@@ -47,6 +47,15 @@ final class UIFlowTests: XCTestCase {
         XCTAssertTrue(window.descendants(matching: .any).matching(identifier: "home.musicTile").firstMatch.waitForExistence(timeout: 5))
     }
 
+    func testHomeDotSetupOpensTheVoiceControls() {
+        window.buttons["tab.home"].click()
+        XCTAssertTrue(window.buttons["home.dot.call"].waitForExistence(timeout: 5))
+        window.buttons["home.dot.settings"].click()
+        let settings = app.windows["Cove Settings"]
+        XCTAssertTrue(settings.buttons["astra.call"].waitForExistence(timeout: 8))
+        XCTAssertTrue(settings.descendants(matching: .any).matching(identifier: "astra.enabled").firstMatch.exists)
+    }
+
     func testRealNotchPopupRemainsOpenOutsideIsland() {
         window.buttons["Show notch"].click()
         let notch = app.dialogs["Cove Test Notch"]

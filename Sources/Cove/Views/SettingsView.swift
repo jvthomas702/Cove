@@ -513,37 +513,45 @@ private struct DotSettings: View {
     @ObservedObject var astra: Astra
 
     var body: some View {
+        let info = DotPresentation(state: astra.state, hasAccess: controller.granted[.accessibility] == true)
         SettingsGroup(title: "ChatGPT Dot",
-                      footer: "Say either phrase and pause. Once your Dot connects, try “Check my inbox and draft a reply for review.” Dot uses the apps and Mac access you allow in ChatGPT. Hang up there.") {
-            ToggleRow(title: "Listen for “Hey Astra” or “Hey Dot”",
-                      detail: "Keeps the microphone on for local wake detection. Cove doesn’t save audio or send a transcript.",
-                      isOn: controller.binding(\.heyAstra))
-                .accessibilityIdentifier("astra.enabled")
+                      footer: "Say either phrase and pause. Once connected, try “Check my inbox and draft a reply for review.” Manage Dot’s access and end the call in ChatGPT.") {
             HStack(spacing: 10) {
-                Image(systemName: astra.state == .listening ? "waveform" : "mic")
-                    .foregroundStyle(astra.state == .listening ? Theme.accent : Theme.inkSecondary)
-                Text(astra.state.label).font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("astra.status")
+                DotWave(listening: astra.state == .listening, size: 40)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(info.status).font(.headline).accessibilityIdentifier("astra.status")
+                    if case .blocked = astra.state {
+                        Text(astra.state.label).font(.caption).foregroundStyle(Palette.amber)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if let result = astra.lastResult {
+                        Text(result.message).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("astra.result")
+                    } else if astra.state == .paused {
+                        Text(astra.state.label).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 Spacer(minLength: 0)
                 if case .blocked = astra.state {
                     Button("Retry") { astra.setEnabled(true) }
                 }
-                Button("Call my Dot") { astra.callDot() }
+                Button(info.action) { astra.callDot() }
                     .disabled(astra.state == .opening || controller.model.voice.isActive)
                     .accessibilityIdentifier("astra.call")
             }
-            if controller.granted[.accessibility] != true {
-                HStack {
-                    Text("Allow Accessibility so Cove can press the phone button in Dot.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Spacer()
+            Divider()
+            ToggleRow(title: "Listen for “Hey Astra” or “Hey Dot”",
+                      detail: "Keeps the microphone on for local wake detection. Cove doesn’t save audio or send a transcript.",
+                      isOn: controller.binding(\.heyAstra))
+                .accessibilityIdentifier("astra.enabled")
+            if !info.hasAccess {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.circle").foregroundStyle(Palette.amber)
+                    Text("Automatic calls need Accessibility. You can still open Dot and click the phone button.")
+                        .font(.caption).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
                     Button("Allow Accessibility…") { controller.request(.accessibility) }
-                }
-            }
-            if let result = astra.lastResult {
-                Text(result.message).font(.caption).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("astra.result")
+                }.padding(10).background(RoundedRectangle(cornerRadius: 8).fill(Palette.amber.opacity(0.09)))
             }
         }
     }
